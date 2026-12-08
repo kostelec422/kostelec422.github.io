@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Rubikův Časovač</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            margin: 0;
+            padding: 15px;
+            background-color: #121212;
+            color: #ffffff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+        h1 {
+            margin: 5px 0 15px 0;
+            font-size: 24px;
+            color: #00e5ff;
+            text-align: center;
+        }
+        .timer-box {
+            background-color: #1e1e1e;
+            border: 3px solid #333;
+            border-radius: 20px;
+            width: 100%;
+            max-width: 400px;
+            padding: 25px 15px;
+            text-align: center;
+            margin-bottom: 15px;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.5);
+        }
+        .status-text {
+            font-size: 18px;
+            font-weight: bold;
+            color: #aaaaaa;
+            margin-bottom: 10px;
+            min-height: 25px;
+        }
+        .time-display {
+            font-size: 56px;
+            font-weight: bold;
+            font-variant-numeric: tabular-nums;
+            margin: 10px 0;
+            color: #ffffff;
+        }
+        .time-display.inspect { color: #ffab00; }
+        .time-display.ready { color: #00e676; }
+        .time-display.running { color: #00e5ff; }
+
+        .btn {
+            width: 100%;
+            padding: 18px;
+            font-size: 22px;
+            font-weight: bold;
+            border: none;
+            border-radius: 15px;
+            cursor: pointer;
+            margin-top: 10px;
+            transition: transform 0.1s;
+        }
+        .btn:active { transform: scale(0.97); }
+        
+        .btn-main { background-color: #2979ff; color: white; }
+        .btn-start { background-color: #00e676; color: #000000; }
+        .btn-stop { background-color: #ff1744; color: white; }
+        
+        .action-row {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+        }
+        .btn-save { background-color: #00c853; color: white; font-size: 18px; padding: 14px; }
+        .btn-delete { background-color: #d50000; color: white; font-size: 18px; padding: 14px; }
+
+        .confirm-box {
+            background-color: #2c1515;
+            border: 2px solid #ff1744;
+            border-radius: 15px;
+            padding: 15px;
+            margin-top: 15px;
+        }
+        .confirm-box p {
+            margin: 0 0 10px 0;
+            font-size: 18px;
+            font-weight: bold;
+            color: #ff8a80;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            width: 100%;
+            max-width: 400px;
+            margin-bottom: 15px;
+        }
+        .stat-card {
+            background-color: #1e1e1e;
+            padding: 12px;
+            border-radius: 15px;
+            text-align: center;
+            border: 1px solid #333;
+        }
+        .stat-title { font-size: 13px; color: #aaaaaa; margin-bottom: 4px; }
+        .stat-value { font-size: 20px; font-weight: bold; color: #ffffff; }
+        .stat-best { color: #00e676; }
+        .stat-worst { color: #ff5252; }
+
+        .diff-card {
+            grid-column: span 2;
+            background-color: #1e1e1e;
+            padding: 12px;
+            border-radius: 15px;
+            text-align: center;
+            border: 1px solid #333;
+        }
+        .better { color: #00e676; font-weight: bold; }
+        .worse { color: #ff5252; font-weight: bold; }
+
+        .history-box {
+            width: 100%;
+            max-width: 400px;
+            background-color: #1e1e1e;
+            border-radius: 15px;
+            padding: 15px;
+            border: 1px solid #333;
+            flex-grow: 1;
+        }
+        .history-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            border-bottom: 1px solid #333;
+            padding-bottom: 8px;
+        }
+        .history-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+            max-height: 200px;
+            overflow-y: auto;
+        }
+        .history-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px 5px;
+            border-bottom: 1px solid #2a2a2a;
+            font-size: 16px;
+        }
+        .clear-all-btn {
+            background: none;
+            border: 1px solid #555;
+            color: #aaa;
+            padding: 4px 8px;
+            border-radius: 8px;
+            font-size: 12px;
+        }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <h1>🧊 Rubikův Časovač</h1>
+
+    <div class="timer-box">
+        <div id="statusText" class="status-text">Připraveno k míchání</div>
+        <div id="timeDisplay" class="time-display">0.00 s</div>
+
+        <!-- Hlavní ovládací tlačítko -->
+        <button id="mainBtn" class="btn btn-main" onclick="handleMainBtn()">SPUSTIT (5s míchání)</button>
+
+        <!-- Tlačítka po zastavení (Uložit / Smazat) -->
+        <div id="postRunActions" class="action-row hidden">
+            <button class="btn btn-save" onclick="saveCurrentTime()">💾 Uložit čas</button>
+            <button class="btn btn-delete" onclick="askDelete()">🗑️ Smazat</button>
+        </div>
+
+        <!-- Potvrzení smazání -->
+        <div id="confirmDeleteBox" class="confirm-box hidden">
+            <p>Fakt chceš tento čas smazat?</p>
+            <div class="action-row">
+                <button class="btn btn-save" onclick="saveCurrentTime()">Ne, uložit ho</button>
+                <button class="btn btn-delete" onclick="confirmDelete()">Ano, fakt smazat</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Statistiky -->
+    <div class="stats-grid">
+        <div class="stat-card">
+            <div class="stat-title">🏆 Nejlepší čas</div>
+            <div id="bestStat" class="stat-value stat-best">--</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-title">🐢 Nejhorší čas</div>
+            <div id="worstStat" class="stat-value stat-worst">--</div>
+        </div>
+        <div class="stat-card" style="grid-column: span 2;">
+            <div class="stat-title">📊 Průměrný čas</div>
+            <div id="avgStat" class="stat-value">--</div>
+        </div>
+        <div class="diff-card">
+            <div class="stat-title">📈 Porovnání s předchozím</div>
+            <div id="diffStat" class="stat-value" style="font-size: 16px;">Zatím málo pokusů</div>
+        </div>
+    </div>
+
+    <!-- Historie uložených časů -->
+    <div class="history-box">
+        <div class="history-header">
+            <strong>Uložené pokusy (<span id="countStat">0</span>)</strong>
+            <button class="clear-all-btn" onclick="clearAllHistory()">Vymazat vše</button>
+        </div>
+        <ul id="historyList" class="history-list"></ul>
+    </div>
+
+    <script>
+        let state = 'IDLE'; // IDLE, SCRAMBLE, READY, RUNNING, FINISHED
+        let timerInterval = null;
+        let startTime = 0;
+        let currentElapsed = 0;
+        let scrambleLeft = 5;
+
+        // Načtení uložených časů z paměti telefonu
+        let times = JSON.parse(localStorage.getItem('rubik_times_ondra')) || [];
+
+        const statusText = document.getElementById('statusText');
+        const timeDisplay = document.getElementById('timeDisplay');
+        const mainBtn = document.getElementById('mainBtn');
+        const postRunActions = document.getElementById('postRunActions');
+        const confirmDeleteBox = document.getElementById('confirmDeleteBox');
+
+        function formatTime(ms) {
+            return (ms / 1000).toFixed(2) + ' s';
+        }
+
+        function handleMainBtn() {
+            if (state === 'IDLE') {
+                startScramble();
+            } else if (state === 'READY') {
+                startSolving();
+            } else if (state === 'RUNNING') {
+                stopSolving();
+            }
+        }
+
+        function startScramble() {
+            state = 'SCRAMBLE';
+            scrambleLeft = 5;
+            mainBtn.classList.add('hidden');
+            timeDisplay.className = 'time-display inspect';
+            statusText.textContent = 'Míchej kostku!';
+            timeDisplay.textContent = scrambleLeft + ' s';
+
+            timerInterval = setInterval(() => {
+                scrambleLeft--;
+                if (scrambleLeft > 0) {
+                    timeDisplay.textContent = scrambleLeft + ' s';
+                } else {
+                    clearInterval(timerInterval);
+                    setReadyState();
+                }
+            }, 1000);
+        }
+
+        function setReadyState() {
+            state = 'READY';
+            statusText.textContent = 'Kostka zamíchaná! Ťukni na START';
+            timeDisplay.className = 'time-display ready';
+            timeDisplay.textContent = 'START';
+            
+            mainBtn.textContent = '▶ START';
+            mainBtn.className = 'btn btn-start';
+            mainBtn.classList.remove('hidden');
+        }
+
+        function startSolving() {
+            state = 'RUNNING';
+            statusText.textContent = 'Skládáš... Hodně štěstí!';
+            timeDisplay.className = 'time-display running';
+            
+            mainBtn.textContent = '⏹ STOP';
+            mainBtn.className = 'btn btn-stop';
+
+            startTime = performance.now();
+            timerInterval = setInterval(() => {
+                currentElapsed = performance.now() - startTime;
+                timeDisplay.textContent = formatTime(currentElapsed);
+            }, 10);
+        }
+
+        function stopSolving() {
+            clearInterval(timerInterval);
+            currentElapsed = performance.now() - startTime;
+            state = 'FINISHED';
+
+            statusText.textContent = 'Hotovo! Chceš čas uložit?';
+            timeDisplay.className = 'time-display';
+            timeDisplay.textContent = formatTime(currentElapsed);
+
+            mainBtn.classList.add('hidden');
+            postRunActions.classList.remove('hidden');
+        }
+
+        function saveCurrentTime() {
+            times.push(currentElapsed);
+            localStorage.setItem('rubik_times_ondra', JSON.stringify(times));
+            resetToIdle();
+            updateStats();
+        }
+
+        function askDelete() {
+            postRunActions.classList.add('hidden');
+            confirmDeleteBox.classList.remove('hidden');
+        }
+
+        function confirmDelete() {
+            resetToIdle();
+        }
+
+        function resetToIdle() {
+            state = 'IDLE';
+            postRunActions.classList.add('hidden');
+            confirmDeleteBox.classList.add('hidden');
+
+            statusText.textContent = 'Připraveno na další pokus';
+            timeDisplay.className = 'time-display';
+            timeDisplay.textContent = '0.00 s';
+
+            mainBtn.textContent = 'SPUSTIT (5s míchání)';
+            mainBtn.className = 'btn btn-main';
+            mainBtn.classList.remove('hidden');
+        }
+
+        function updateStats() {
+            const bestStat = document.getElementById('bestStat');
+            const worstStat = document.getElementById('worstStat');
+            const avgStat = document.getElementById('avgStat');
+            const diffStat = document.getElementById('diffStat');
+            const countStat = document.getElementById('countStat');
+            const historyList = document.getElementById('historyList');
+
+            countStat.textContent = times.length;
+            historyList.innerHTML = '';
+
+            if (times.length === 0) {
+                bestStat.textContent = '--';
+                worstStat.textContent = '--';
+                avgStat.textContent = '--';
+                diffStat.innerHTML = 'Zatím žádné uložené časy';
+                return;
+            }
+
+            const best = Math.min(...times);
+            const worst = Math.max(...times);
+            const sum = times.reduce((a, b) => a + b, 0);
+            const avg = sum / times.length;
+
+            bestStat.textContent = formatTime(best);
+            worstStat.textContent = formatTime(worst);
+            avgStat.textContent = formatTime(avg);
+
+            // Výpočet zlepšení / zhoršení oproti předchozímu pokusu
+            if (times.length >= 2) {
+                const last = times[times.length - 1];
+                const prev = times[times.length - 2];
+                const diff = last - prev;
+
+                if (diff < 0) {
+                    diffStat.innerHTML = `<span class="better">Zlepšil ses o ${formatTime(Math.abs(diff))}! 🔥</span>`;
+                } else if (diff > 0) {
+                    diffStat.innerHTML = `<span class="worse">Zhoršil ses o ${formatTime(diff)}</span>`;
+                } else {
+                    diffStat.innerHTML = `<span>Úplně stejný čas!</span>`;
+                }
+            } else {
+                diffStat.innerHTML = 'Udělej ještě 1 pokus pro porovnání';
+            }
+
+            // Výpis historie od nejnovějšího
+            for (let i = times.length - 1; i >= 0; i--) {
+                const li = document.createElement('li');
+                li.className = 'history-item';
+                let badge = '';
+                if (times[i] === best) badge = ' 🏆';
+                if (times[i] === worst && times.length > 1) badge = ' 🐢';
+                
+                li.innerHTML = `<span>Pokus #${i + 1}${badge}</span><strong>${formatTime(times[i])}</strong>`;
+                historyList.appendChild(li);
+            }
+        }
+
+        function clearAllHistory() {
+            if (times.length === 0) return;
+            if (confirm('Opravdu chceš vymazat celou historii všech časů?')) {
+                times = [];
+                localStorage.removeItem('rubik_times_ondra');
+                updateStats();
+            }
+        }
+
+        // Inicializace při spuštění
+        updateStats();
+    </script>
+</body>
+</html>
