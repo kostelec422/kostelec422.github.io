@@ -107,76 +107,6 @@
         .time-display.inspect { color: #ffd600; }
         .time-display.running { color: #00e5ff; }
 
-        .voice-badge {
-            display: inline-block;
-            background-color: #102a2e;
-            border: 1px solid #00e5ff;
-            color: #80f3ff;
-            padding: 8px 14px;
-            border-radius: 12px;
-            font-size: 14px;
-            font-weight: bold;
-            margin: 6px 0 4px 0;
-        }
-        .voice-heard {
-            font-size: 12px;
-            color: #bbbbbb;
-            min-height: 18px;
-            margin-bottom: 6px;
-        }
-
-        .camera-box {
-            position: relative;
-            width: 240px;
-            height: 240px;
-            margin: 10px auto 6px auto;
-            border-radius: 16px;
-            overflow: hidden;
-            border: 2px solid #444;
-            background-color: #000;
-        }
-        .camera-box video {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-        }
-        .camera-box video.mirrored {
-            transform: scaleX(-1);
-        }
-        .roi-overlay {
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            width: 132px;
-            height: 132px;
-            transform: translate(-50%, -50%);
-            border: 2px dashed rgba(0, 229, 255, 0.85);
-            border-radius: 10px;
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            grid-template-rows: repeat(3, 1fr);
-            pointer-events: none;
-        }
-        .roi-cell {
-            border: 1px solid rgba(255, 255, 255, 0.25);
-        }
-        .camera-hint {
-            font-size: 12px;
-            color: #bbbbbb;
-            margin-top: 6px;
-            min-height: 18px;
-        }
-        .btn-flip {
-            width: auto;
-            display: inline-block;
-            padding: 9px 16px;
-            font-size: 15px;
-            margin-top: 6px;
-            background-color: #37474f;
-            color: #ffffff;
-            border-radius: 12px;
-        }
-
         .btn {
             width: 100%;
             padding: 18px;
@@ -309,7 +239,7 @@
             background-color: #d50032;
         }
         .big-stop-word {
-            font-size: 22vw;
+            font-size: 24vw;
             font-weight: 900;
             letter-spacing: 2px;
             line-height: 1;
@@ -320,12 +250,6 @@
             font-variant-numeric: tabular-nums;
             margin-top: 4vh;
             opacity: 0.95;
-        }
-        .big-stop-hint {
-            font-size: 5vw;
-            margin-top: 4vh;
-            opacity: 0.85;
-            padding: 0 20px;
         }
     </style>
 </head>
@@ -347,26 +271,6 @@
 
         <div id="statusText" class="status-text">Připraveno k míchání</div>
         <div id="timeDisplay" class="time-display">30.00 s</div>
-
-        <div id="voiceBadge" class="voice-badge hidden">🎤 Řekni nahlas „STOP“</div>
-        <div id="voiceHeard" class="voice-heard"></div>
-
-        <div id="cameraBox" class="camera-box hidden">
-            <video id="videoFeed" autoplay playsinline muted></video>
-            <div class="roi-overlay">
-                <div class="roi-cell"></div>
-                <div class="roi-cell"></div>
-                <div class="roi-cell"></div>
-                <div class="roi-cell"></div>
-                <div class="roi-cell"></div>
-                <div class="roi-cell"></div>
-                <div class="roi-cell"></div>
-                <div class="roi-cell"></div>
-                <div class="roi-cell"></div>
-            </div>
-        </div>
-        <button id="flipCamBtn" type="button" class="btn btn-flip hidden" onclick="toggleCameraFacing()">🔄 Otočit kameru (na sebe)</button>
-        <div id="cameraHint" class="camera-hint"></div>
 
         <button id="mainBtn" type="button" class="btn btn-main" onclick="handleMainBtn()">SPUSTIT (5s míchání + 5s prohlížení)</button>
 
@@ -415,40 +319,17 @@
     <div id="bigStop" class="big-stop hidden" role="button" aria-label="STOP">
         <div class="big-stop-word">STOP</div>
         <div id="bigStopTime" class="big-stop-time">0.00 s</div>
-        <div class="big-stop-hint">Klepni kamkoliv na displej (nebo řekni „STOP“)</div>
     </div>
 
     <script>
         let state = 'IDLE'; // IDLE, SCRAMBLE, INSPECT, RUNNING, FINISHED
         let direction = 'down';
-        let cameraFacing = 'environment';
         let countdownInterval = null;
         let timerInterval = null;
-        let visionInterval = null;
         let startTime = 0;
         let countdownStartMs = 30000;
         let currentElapsed = 0;
         let phaseSecondsLeft = 5;
-        let solvedFramesCount = 0;
-        let cameraStream = null;
-
-        // Hlasové ovládání
-        let recognition = null;
-        let voiceShouldListen = false;
-        let recognitionActive = false;
-        let voiceWatchdog = null;
-        let ignoreResultsBefore = 0;
-
-        const STOP_WORDS = [
-            'stop', 'stopp', 'stoup', 'stap', 'štop', 'stóp', 'stob', 'stopni',
-            'stůj', 'stuj', 'stuy', 'stůl', 'stoj',
-            'hotovo', 'hotov', 'konec', 'dost', 'stay'
-        ];
-
-        const captureCanvas = document.createElement('canvas');
-        captureCanvas.width = 160;
-        captureCanvas.height = 160;
-        const captureCtx = captureCanvas.getContext('2d', { willReadFrequently: true });
 
         let times = [];
         try {
@@ -462,15 +343,9 @@
         const countdownInput = document.getElementById('countdownInput');
         const statusText = document.getElementById('statusText');
         const timeDisplay = document.getElementById('timeDisplay');
-        const voiceBadge = document.getElementById('voiceBadge');
-        const voiceHeard = document.getElementById('voiceHeard');
         const mainBtn = document.getElementById('mainBtn');
         const postRunActions = document.getElementById('postRunActions');
         const confirmDeleteBox = document.getElementById('confirmDeleteBox');
-        const cameraBox = document.getElementById('cameraBox');
-        const flipCamBtn = document.getElementById('flipCamBtn');
-        const videoFeed = document.getElementById('videoFeed');
-        const cameraHint = document.getElementById('cameraHint');
         const bigStop = document.getElementById('bigStop');
         const bigStopTime = document.getElementById('bigStopTime');
 
@@ -478,7 +353,7 @@
             return (Math.max(0, ms) / 1000).toFixed(2) + ' s';
         }
 
-        /* ===== Obří STOP: reaguje okamžitě při dotyku kdekoliv na displeji ===== */
+        /* ===== Obří STOP: jediný způsob, jak zastavit stopky ===== */
         function onBigStopPress(e) {
             if (e.cancelable) e.preventDefault();
             e.stopPropagation();
@@ -523,143 +398,11 @@
             }
         }
 
-        function updateFlipButtonLabel() {
-            flipCamBtn.textContent = cameraFacing === 'user'
-                ? '🔄 Otočit kameru (přední – na sebe)'
-                : '🔄 Otočit kameru (zadní – dopředu)';
-        }
-
-        async function toggleCameraFacing() {
-            cameraFacing = cameraFacing === 'user' ? 'environment' : 'user';
-            solvedFramesCount = 0;
-            updateFlipButtonLabel();
-            if (state === 'RUNNING') {
-                await startCameraStream();
-            }
-        }
-
-        /* ================= HLASOVÉ STOP ================= */
-
-        function matchesStopWord(text) {
-            const t = text.toLowerCase();
-            return STOP_WORDS.some(w => t.includes(w));
-        }
-
-        function createRecognition() {
-            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-            const rec = new SpeechRecognition();
-            rec.lang = 'cs-CZ';
-            rec.continuous = true;
-            rec.interimResults = true;
-            rec.maxAlternatives = 5;
-
-            rec.onstart = () => {
-                recognitionActive = true;
-                ignoreResultsBefore = 0;
-                if (state === 'RUNNING') {
-                    voiceBadge.textContent = '🎤 Poslouchám – řekni „STOP“';
-                    voiceHeard.textContent = 'Mikrofon aktivní – stačí říct „STOP“ (nebo „hotovo“).';
-                }
-            };
-
-            rec.onresult = (event) => {
-                if (state !== 'RUNNING') {
-                    ignoreResultsBefore = event.results.length;
-                    return;
-                }
-
-                let latest = '';
-                const from = Math.max(event.resultIndex, ignoreResultsBefore);
-                for (let i = from; i < event.results.length; i++) {
-                    for (let j = 0; j < event.results[i].length; j++) {
-                        const text = event.results[i][j].transcript.trim().toLowerCase();
-                        if (!text) continue;
-                        latest = text;
-                        if (matchesStopWord(text)) {
-                            voiceHeard.textContent = 'Slyšel jsem: „' + text + '“';
-                            stopSolving('voice');
-                            return;
-                        }
-                    }
-                }
-                if (latest) {
-                    voiceHeard.textContent = 'Slyším: „' + latest + '“';
-                }
-            };
-
-            rec.onerror = (event) => {
-                if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
-                    voiceShouldListen = false;
-                    voiceBadge.textContent = '🚫 Mikrofon není povolený';
-                    voiceHeard.textContent = 'Povol mikrofon v prohlížeči nebo klepni na displej.';
-                }
-            };
-
-            rec.onend = () => {
-                recognitionActive = false;
-                if (voiceShouldListen) {
-                    setTimeout(startRecognitionSafe, 150);
-                }
-            };
-
-            return rec;
-        }
-
-        function startRecognitionSafe() {
-            if (!voiceShouldListen || recognitionActive) return;
-            try {
-                if (!recognition) recognition = createRecognition();
-                recognition.start();
-            } catch (e) {
-                try { recognition = createRecognition(); } catch (e2) {}
-            }
-        }
-
-        function startVoiceStopListener() {
-            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-            voiceBadge.classList.remove('hidden');
-
-            if (!SpeechRecognition) {
-                voiceBadge.textContent = '⚠️ Hlasové STOP prohlížeč nepodporuje';
-                voiceHeard.textContent = 'Použij Chrome/Edge nebo klepni na displej.';
-                return;
-            }
-
-            voiceShouldListen = true;
-            recognitionActive = false;
-            ignoreResultsBefore = 0;
-            voiceBadge.textContent = '🎤 Zapínám mikrofon...';
-            voiceHeard.textContent = 'Povol mikrofon, pokud se prohlížeč zeptá.';
-
-            recognition = createRecognition();
-            startRecognitionSafe();
-
-            if (voiceWatchdog) clearInterval(voiceWatchdog);
-            voiceWatchdog = setInterval(() => {
-                if (voiceShouldListen && !recognitionActive) {
-                    startRecognitionSafe();
-                }
-            }, 1000);
-        }
-
-        function stopVoiceStopListener() {
-            voiceShouldListen = false;
-            if (voiceWatchdog) {
-                clearInterval(voiceWatchdog);
-                voiceWatchdog = null;
-            }
-            if (recognition) {
-                try {
-                    recognition.onend = null;
-                    recognition.onresult = null;
-                    recognition.onerror = null;
-                    recognition.abort();
-                } catch (e) {}
-                recognition = null;
-            }
-            recognitionActive = false;
-            voiceBadge.classList.add('hidden');
-            voiceHeard.textContent = '';
+        function clearAllTimers() {
+            if (countdownInterval) clearInterval(countdownInterval);
+            if (timerInterval) clearInterval(timerInterval);
+            countdownInterval = null;
+            timerInterval = null;
         }
 
         /* ================= PRŮBĚH ================= */
@@ -674,20 +417,14 @@
             clearAllTimers();
             state = 'SCRAMBLE';
             phaseSecondsLeft = 5;
-            solvedFramesCount = 0;
 
             modePanel.classList.add('hidden');
             mainBtn.classList.add('hidden');
             hideBigStop();
-            cameraBox.classList.add('hidden');
-            flipCamBtn.classList.add('hidden');
-            cameraHint.textContent = '';
 
             timeDisplay.className = 'time-display scramble';
             statusText.textContent = 'Míchej kostku!';
             timeDisplay.textContent = phaseSecondsLeft + ' s';
-
-            startVoiceStopListener();
 
             countdownInterval = setInterval(() => {
                 phaseSecondsLeft--;
@@ -714,39 +451,22 @@
                     timeDisplay.textContent = phaseSecondsLeft + ' s';
                 } else {
                     clearInterval(countdownInterval);
-                    startSolvingWithCamera();
+                    startSolving();
                 }
             }, 1000);
         }
 
-        async function startSolvingWithCamera() {
+        function startSolving() {
             state = 'RUNNING';
-            solvedFramesCount = 0;
             countdownStartMs = getCountdownStartMs();
             currentElapsed = 0;
 
-            statusText.textContent = direction === 'down'
-                ? 'Odpočet dozadu běží! Klepni na displej nebo řekni „STOP“'
-                : 'Skládáš... Klepni na displej nebo řekni „STOP“';
+            statusText.textContent = 'Skládáš...';
             timeDisplay.className = 'time-display running';
             timeDisplay.textContent = direction === 'down'
                 ? formatTime(countdownStartMs)
                 : '0.00 s';
             bigStopTime.textContent = timeDisplay.textContent;
-
-            cameraBox.classList.remove('hidden');
-            flipCamBtn.classList.remove('hidden');
-            updateFlipButtonLabel();
-
-            if (voiceShouldListen) {
-                voiceBadge.classList.remove('hidden');
-                voiceBadge.textContent = recognitionActive
-                    ? '🎤 Poslouchám – řekni „STOP“'
-                    : '🎤 Zapínám mikrofon...';
-                voiceHeard.textContent = recognitionActive
-                    ? 'Mikrofon aktivní – stačí říct „STOP“ (nebo „hotovo“).'
-                    : '';
-            }
 
             // Obří tlačítko přes celý displej
             showBigStop();
@@ -773,154 +493,15 @@
                     bigStopTime.textContent = formatTime(currentElapsed);
                 }
             }, 10);
-
-            await startCameraStream();
-        }
-
-        function releaseCurrentTrack() {
-            if (visionInterval) {
-                clearInterval(visionInterval);
-                visionInterval = null;
-            }
-            if (cameraStream) {
-                cameraStream.getTracks().forEach(track => track.stop());
-                cameraStream = null;
-            }
-            videoFeed.srcObject = null;
-        }
-
-        async function startCameraStream() {
-            releaseCurrentTrack();
-
-            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-                cameraBox.classList.add('hidden');
-                cameraHint.textContent = '';
-                return;
-            }
-
-            videoFeed.classList.toggle('mirrored', cameraFacing === 'user');
-
-            try {
-                const stream = await navigator.mediaDevices.getUserMedia({
-                    video: { facingMode: { ideal: cameraFacing } },
-                    audio: false
-                });
-
-                if (state !== 'RUNNING') {
-                    stream.getTracks().forEach(t => t.stop());
-                    return;
-                }
-
-                cameraStream = stream;
-                videoFeed.srcObject = cameraStream;
-                try { await videoFeed.play(); } catch (e) {}
-                cameraBox.classList.remove('hidden');
-                cameraHint.textContent = cameraFacing === 'user'
-                    ? 'Přední kamera (na sebe)'
-                    : 'Zadní kamera';
-
-                visionInterval = setInterval(detectSolvedFace, 180);
-            } catch (err) {
-                cameraBox.classList.add('hidden');
-                cameraHint.textContent = '';
-            }
-        }
-
-        function colorDistance(c1, c2) {
-            const dr = c1.r - c2.r;
-            const dg = c1.g - c2.g;
-            const db = c1.b - c2.b;
-            return Math.sqrt(dr * dr + dg * dg + db * db);
-        }
-
-        function detectSolvedFace() {
-            if (state !== 'RUNNING' || videoFeed.readyState < 2) return;
-
-            captureCtx.save();
-            captureCtx.clearRect(0, 0, captureCanvas.width, captureCanvas.height);
-            if (cameraFacing === 'user') {
-                captureCtx.translate(captureCanvas.width, 0);
-                captureCtx.scale(-1, 1);
-            }
-            captureCtx.drawImage(videoFeed, 0, 0, captureCanvas.width, captureCanvas.height);
-            captureCtx.restore();
-
-            const roiSize = Math.floor(captureCanvas.width * 0.55);
-            const roiX = Math.floor((captureCanvas.width - roiSize) / 2);
-            const roiY = Math.floor((captureCanvas.height - roiSize) / 2);
-            const cellSize = roiSize / 3;
-            const patchSize = Math.max(4, Math.floor(cellSize * 0.35));
-
-            const cellColors = [];
-            for (let row = 0; row < 3; row++) {
-                for (let col = 0; col < 3; col++) {
-                    const cx = Math.floor(roiX + (col + 0.5) * cellSize - patchSize / 2);
-                    const cy = Math.floor(roiY + (row + 0.5) * cellSize - patchSize / 2);
-                    const data = captureCtx.getImageData(cx, cy, patchSize, patchSize).data;
-
-                    let r = 0, g = 0, b = 0, count = 0;
-                    for (let i = 0; i < data.length; i += 4) {
-                        r += data[i];
-                        g += data[i + 1];
-                        b += data[i + 2];
-                        count++;
-                    }
-                    cellColors.push({ r: r / count, g: g / count, b: b / count });
-                }
-            }
-
-            const center = cellColors[4];
-            const brightness = (center.r + center.g + center.b) / 3;
-
-            if (brightness < 35 || brightness > 245) {
-                solvedFramesCount = 0;
-                return;
-            }
-
-            let matchingCells = 0;
-            const threshold = 42;
-            for (let i = 0; i < 9; i++) {
-                if (colorDistance(cellColors[i], center) <= threshold) {
-                    matchingCells++;
-                }
-            }
-
-            if (matchingCells >= 8) {
-                solvedFramesCount++;
-                if (solvedFramesCount >= 3) {
-                    stopSolving('auto');
-                }
-            } else {
-                solvedFramesCount = 0;
-            }
-        }
-
-        function stopCamera() {
-            releaseCurrentTrack();
-            cameraBox.classList.add('hidden');
-            flipCamBtn.classList.add('hidden');
-            cameraHint.textContent = '';
-        }
-
-        function clearAllTimers() {
-            if (countdownInterval) clearInterval(countdownInterval);
-            if (timerInterval) clearInterval(timerInterval);
-            countdownInterval = null;
-            timerInterval = null;
-            stopVoiceStopListener();
-            stopCamera();
         }
 
         function stopSolving(reason) {
             if (state !== 'RUNNING') return;
 
-            // čas se zastaví okamžitě, ještě před jakýmkoli úklidem
+            // čas se zastaví okamžitě
             const elapsedSinceStart = performance.now() - startTime;
             state = 'FINISHED';
-            if (timerInterval) {
-                clearInterval(timerInterval);
-                timerInterval = null;
-            }
+            clearAllTimers();
 
             // obří tlačítko se hned schová a vše se vrátí do normálu
             hideBigStop();
@@ -928,8 +509,6 @@
             // ochrana proti "duchovému" klepnutí na Uložit/Smazat hned po stopnutí
             postRunActions.style.pointerEvents = 'none';
             setTimeout(() => { postRunActions.style.pointerEvents = ''; }, 600);
-
-            clearAllTimers();
 
             if (direction === 'down') {
                 const remaining = Math.max(0, countdownStartMs - elapsedSinceStart);
@@ -940,11 +519,7 @@
                 timeDisplay.textContent = formatTime(currentElapsed);
             }
 
-            if (reason === 'voice') {
-                statusText.textContent = 'Zastaveno hlasem („STOP“)! Chceš čas uložit?';
-            } else if (reason === 'auto') {
-                statusText.textContent = 'Kostka poskládána! Chceš čas uložit?';
-            } else if (reason === 'timeout') {
+            if (reason === 'timeout') {
                 statusText.textContent = 'Odpočet skončil! Chceš čas uložit?';
             } else {
                 statusText.textContent = 'Zastaveno! Chceš čas uložit?';
@@ -1054,11 +629,6 @@
                 updateStats();
             }
         }
-
-        window.addEventListener('beforeunload', () => {
-            stopVoiceStopListener();
-            stopCamera();
-        });
 
         syncInitialDisplay();
         updateStats();
