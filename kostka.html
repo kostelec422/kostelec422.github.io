@@ -170,7 +170,7 @@
         .btn:active { transform: scale(0.97); }
         
         .btn-main { background-color: #2979ff; color: white; }
-        .btn-stop { background-color: #ff1744; color: white; }
+        .btn-stop { background-color: #ff1744; color: white; padding: 22px; font-size: 26px; }
         
         .action-row {
             display: flex;
@@ -304,23 +304,23 @@
         <div id="cameraHint" class="camera-hint"></div>
 
         <!-- Hlavní ovládací tlačítko -->
-        <button id="mainBtn" class="btn btn-main" onclick="handleMainBtn()">SPUSTIT (5s míchání + 5s prohlížení)</button>
+        <button id="mainBtn" type="button" class="btn btn-main" onclick="handleMainBtn()">SPUSTIT (5s míchání + 5s prohlížení)</button>
 
-        <!-- Tlačítko pro ruční zastavení při skládání -->
-        <button id="stopBtn" class="btn btn-stop hidden" onclick="stopSolving('manual')">⏹ ZASTAVIT RUČNĚ</button>
+        <!-- Tlačítko STOP (funguje vždy při běhu časovače, i když kamera nejde) -->
+        <button id="stopBtn" type="button" class="btn btn-stop hidden" onclick="stopSolving('manual')">⏹ STOP</button>
 
         <!-- Tlačítka po zastavení (Uložit / Smazat) -->
         <div id="postRunActions" class="action-row hidden">
-            <button class="btn btn-save" onclick="saveCurrentTime()">💾 Uložit čas</button>
-            <button class="btn btn-delete" onclick="askDelete()">🗑️ Smazat</button>
+            <button type="button" class="btn btn-save" onclick="saveCurrentTime()">💾 Uložit čas</button>
+            <button type="button" class="btn btn-delete" onclick="askDelete()">🗑️ Smazat</button>
         </div>
 
         <!-- Potvrzení smazání -->
         <div id="confirmDeleteBox" class="confirm-box hidden">
             <p>Fakt chceš tento čas smazat?</p>
             <div class="action-row">
-                <button class="btn btn-save" onclick="saveCurrentTime()">Ne, uložit ho</button>
-                <button class="btn btn-delete" onclick="confirmDelete()">Ano, fakt smazat</button>
+                <button type="button" class="btn btn-save" onclick="saveCurrentTime()">Ne, uložit ho</button>
+                <button type="button" class="btn btn-delete" onclick="confirmDelete()">Ano, fakt smazat</button>
             </div>
         </div>
     </div>
@@ -349,7 +349,7 @@
     <div class="history-box">
         <div class="history-header">
             <strong>Uložené pokusy (<span id="countStat">0</span>)</strong>
-            <button class="clear-all-btn" onclick="clearAllHistory()">Vymazat vše</button>
+            <button type="button" class="clear-all-btn" onclick="clearAllHistory()">Vymazat vše</button>
         </div>
         <ul id="historyList" class="history-list"></ul>
     </div>
@@ -498,18 +498,18 @@
             currentElapsed = 0;
 
             statusText.textContent = direction === 'down'
-                ? 'Odpočet dozadu běží! Kamera hlídá složení'
-                : 'Skládáš... Kamera hlídá složení';
+                ? 'Odpočet dozadu běží! Zastav přes STOP nebo kamerou'
+                : 'Skládáš... Zastav přes STOP nebo kamerou';
             timeDisplay.className = 'time-display running';
             timeDisplay.textContent = direction === 'down'
                 ? formatTime(countdownStartMs)
                 : '0.00 s';
 
+            stopBtn.classList.remove('hidden');
             cameraBox.classList.remove('hidden');
             flipCamBtn.classList.remove('hidden');
-            stopBtn.classList.remove('hidden');
             updateFlipButtonLabel();
-            cameraHint.textContent = 'Zapínám kameru...';
+            cameraHint.textContent = 'Zapínám kameru... Kdykoliv můžeš zmáčknout STOP.';
 
             startTime = performance.now();
             timerInterval = setInterval(() => {
@@ -550,7 +550,8 @@
             releaseCurrentTrack();
 
             if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-                cameraHint.textContent = 'Prohlížeč nepodporuje kameru – použij tlačítko STOP.';
+                cameraBox.classList.add('hidden');
+                cameraHint.textContent = 'Kamera není v tomto prohlížeči dostupná – zastav čas tlačítkem STOP.';
                 return;
             }
 
@@ -563,13 +564,15 @@
                 });
                 videoFeed.srcObject = cameraStream;
                 await videoFeed.play();
+                cameraBox.classList.remove('hidden');
                 cameraHint.textContent = cameraFacing === 'user'
-                    ? 'Přední kamera (na sebe) – namiř poskládanou stěnu do rámečku.'
-                    : 'Zadní kamera – namiř poskládanou stěnu do rámečku.';
+                    ? 'Přední kamera (na sebe) – nebo zastav tlačítkem STOP.'
+                    : 'Zadní kamera – nebo zastav tlačítkem STOP.';
 
                 visionInterval = setInterval(detectSolvedFace, 180);
             } catch (err) {
-                cameraHint.textContent = 'Kamera nebyla povolena – můžeš zastavit ručně tlačítkem STOP.';
+                cameraBox.classList.add('hidden');
+                cameraHint.textContent = 'Kamera nefunguje nebo nebyla povolena – čas zastav tlačítkem STOP.';
             }
         }
 
@@ -621,7 +624,7 @@
 
             if (brightness < 35 || brightness > 245) {
                 solvedFramesCount = 0;
-                cameraHint.textContent = 'Přibliž kostku do rámečku na dobrém světle.';
+                cameraHint.textContent = 'Přibliž kostku do rámečku nebo zmáčkni STOP.';
                 return;
             }
 
@@ -641,7 +644,7 @@
                 }
             } else {
                 solvedFramesCount = 0;
-                cameraHint.textContent = `Shoda barvy: ${matchingCells}/9 políček v rámečku.`;
+                cameraHint.textContent = `Shoda barvy: ${matchingCells}/9 políček (nebo zmáčkni STOP).`;
             }
         }
 
@@ -681,7 +684,7 @@
             } else if (reason === 'timeout') {
                 statusText.textContent = 'Odpočet skončil! Chceš čas uložit?';
             } else {
-                statusText.textContent = 'Zastaveno ručně! Chceš čas uložit?';
+                statusText.textContent = 'Zastaveno na STOP! Chceš čas uložit?';
             }
 
             timeDisplay.className = 'time-display';
