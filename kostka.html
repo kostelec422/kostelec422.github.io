@@ -38,6 +38,54 @@
             margin-bottom: 15px;
             box-shadow: 0 8px 20px rgba(0,0,0,0.5);
         }
+        .mode-panel {
+            background-color: #262626;
+            border-radius: 14px;
+            padding: 12px;
+            margin-bottom: 14px;
+            border: 1px solid #3a3a3a;
+            text-align: left;
+        }
+        .mode-row {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+        .mode-btn {
+            flex: 1;
+            padding: 10px 8px;
+            border-radius: 10px;
+            border: 1px solid #555;
+            background-color: #1a1a1a;
+            color: #cccccc;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        .mode-btn.active {
+            background-color: #00e5ff;
+            color: #000000;
+            border-color: #00e5ff;
+        }
+        .limit-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            font-size: 14px;
+            color: #dddddd;
+        }
+        .limit-row input {
+            width: 85px;
+            padding: 7px 10px;
+            border-radius: 8px;
+            border: 1px solid #555;
+            background-color: #141414;
+            color: #ffffff;
+            font-size: 16px;
+            font-weight: bold;
+            text-align: center;
+        }
         .status-text {
             font-size: 18px;
             font-weight: bold;
@@ -71,6 +119,9 @@
             height: 100%;
             object-fit: cover;
         }
+        .camera-box video.mirrored {
+            transform: scaleX(-1);
+        }
         .roi-overlay {
             position: absolute;
             top: 50%;
@@ -93,6 +144,16 @@
             color: #bbbbbb;
             margin-top: 6px;
             min-height: 18px;
+        }
+        .btn-flip {
+            width: auto;
+            display: inline-block;
+            padding: 9px 16px;
+            font-size: 15px;
+            margin-top: 6px;
+            background-color: #37474f;
+            color: #ffffff;
+            border-radius: 12px;
         }
 
         .btn {
@@ -211,8 +272,19 @@
     <h1>🧊 Rubikův Časovač</h1>
 
     <div class="timer-box">
+        <div id="modePanel" class="mode-panel">
+            <div class="mode-row">
+                <button id="btnDown" type="button" class="mode-btn active" onclick="setDirection('down')">⬇ Dozadu (odpočet)</button>
+                <button id="btnUp" type="button" class="mode-btn" onclick="setDirection('up')">⬆ Dopředu (stopky)</button>
+            </div>
+            <div id="countdownLimitRow" class="limit-row">
+                <label for="countdownInput">Start z času (s):</label>
+                <input id="countdownInput" type="number" min="1" max="3600" value="30" onchange="syncInitialDisplay()">
+            </div>
+        </div>
+
         <div id="statusText" class="status-text">Připraveno k míchání</div>
-        <div id="timeDisplay" class="time-display">0.00 s</div>
+        <div id="timeDisplay" class="time-display">30.00 s</div>
 
         <div id="cameraBox" class="camera-box hidden">
             <video id="videoFeed" autoplay playsinline muted></video>
@@ -228,6 +300,7 @@
                 <div class="roi-cell"></div>
             </div>
         </div>
+        <button id="flipCamBtn" type="button" class="btn btn-flip hidden" onclick="toggleCameraFacing()">🔄 Otočit kameru (na sebe)</button>
         <div id="cameraHint" class="camera-hint"></div>
 
         <!-- Hlavní ovládací tlačítko -->
@@ -283,10 +356,13 @@
 
     <script>
         let state = 'IDLE'; // IDLE, SCRAMBLE, INSPECT, RUNNING, FINISHED
+        let direction = 'down'; // 'down' (dozadu) | 'up' (dopředu)
+        let cameraFacing = 'environment'; // 'environment' (zadní) | 'user' (přední / na sebe)
         let countdownInterval = null;
         let timerInterval = null;
         let visionInterval = null;
         let startTime = 0;
+        let countdownStartMs = 30000;
         let currentElapsed = 0;
         let phaseSecondsLeft = 5;
         let solvedFramesCount = 0;
@@ -300,6 +376,11 @@
         // Načtení uložených časů z paměti telefonu
         let times = JSON.parse(localStorage.getItem('rubik_times_ondra')) || [];
 
+        const modePanel = document.getElementById('modePanel');
+        const btnDown = document.getElementById('btnDown');
+        const btnUp = document.getElementById('btnUp');
+        const countdownLimitRow = document.getElementById('countdownLimitRow');
+        const countdownInput = document.getElementById('countdownInput');
         const statusText = document.getElementById('statusText');
         const timeDisplay = document.getElementById('timeDisplay');
         const mainBtn = document.getElementById('mainBtn');
@@ -307,11 +388,54 @@
         const postRunActions = document.getElementById('postRunActions');
         const confirmDeleteBox = document.getElementById('confirmDeleteBox');
         const cameraBox = document.getElementById('cameraBox');
+        const flipCamBtn = document.getElementById('flipCamBtn');
         const videoFeed = document.getElementById('videoFeed');
         const cameraHint = document.getElementById('cameraHint');
 
         function formatTime(ms) {
-            return (ms / 1000).toFixed(2) + ' s';
+            return (Math.max(0, ms) / 1000).toFixed(2) + ' s';
+        }
+
+        function getCountdownStartMs() {
+            const sec = parseFloat(countdownInput.value);
+            if (!Number.isFinite(sec) || sec <= 0) {
+                countdownInput.value = 30;
+                return 30000;
+            }
+            return sec * 1000;
+        }
+
+        function setDirection(dir) {
+            if (state !== 'IDLE') return;
+            direction = dir;
+            btnDown.classList.toggle('active', dir === 'down');
+            btnUp.classList.toggle('active', dir === 'up');
+            countdownLimitRow.classList.toggle('hidden', dir !== 'down');
+            syncInitialDisplay();
+        }
+
+        function syncInitialDisplay() {
+            if (state !== 'IDLE') return;
+            if (direction === 'down') {
+                timeDisplay.textContent = formatTime(getCountdownStartMs());
+            } else {
+                timeDisplay.textContent = '0.00 s';
+            }
+        }
+
+        function updateFlipButtonLabel() {
+            flipCamBtn.textContent = cameraFacing === 'user'
+                ? '🔄 Otočit kameru (přední – na sebe)'
+                : '🔄 Otočit kameru (zadní – dopředu)';
+        }
+
+        async function toggleCameraFacing() {
+            cameraFacing = cameraFacing === 'user' ? 'environment' : 'user';
+            solvedFramesCount = 0;
+            updateFlipButtonLabel();
+            if (state === 'RUNNING') {
+                await startCameraStream();
+            }
         }
 
         function handleMainBtn() {
@@ -326,9 +450,11 @@
             phaseSecondsLeft = 5;
             solvedFramesCount = 0;
 
+            modePanel.classList.add('hidden');
             mainBtn.classList.add('hidden');
             stopBtn.classList.add('hidden');
             cameraBox.classList.add('hidden');
+            flipCamBtn.classList.add('hidden');
             cameraHint.textContent = '';
 
             timeDisplay.className = 'time-display scramble';
@@ -368,36 +494,78 @@
         async function startSolvingWithCamera() {
             state = 'RUNNING';
             solvedFramesCount = 0;
+            countdownStartMs = getCountdownStartMs();
+            currentElapsed = 0;
 
-            statusText.textContent = 'Skládáš... Kamera hlídá složení';
+            statusText.textContent = direction === 'down'
+                ? 'Odpočet dozadu běží! Kamera hlídá složení'
+                : 'Skládáš... Kamera hlídá složení';
             timeDisplay.className = 'time-display running';
+            timeDisplay.textContent = direction === 'down'
+                ? formatTime(countdownStartMs)
+                : '0.00 s';
+
             cameraBox.classList.remove('hidden');
+            flipCamBtn.classList.remove('hidden');
             stopBtn.classList.remove('hidden');
+            updateFlipButtonLabel();
             cameraHint.textContent = 'Zapínám kameru...';
 
             startTime = performance.now();
             timerInterval = setInterval(() => {
-                currentElapsed = performance.now() - startTime;
-                timeDisplay.textContent = formatTime(currentElapsed);
+                const elapsedSinceStart = performance.now() - startTime;
+
+                if (direction === 'down') {
+                    const remaining = countdownStartMs - elapsedSinceStart;
+                    if (remaining <= 0) {
+                        currentElapsed = countdownStartMs;
+                        timeDisplay.textContent = formatTime(0);
+                        stopSolving('timeout');
+                    } else {
+                        currentElapsed = elapsedSinceStart;
+                        timeDisplay.textContent = formatTime(remaining);
+                    }
+                } else {
+                    currentElapsed = elapsedSinceStart;
+                    timeDisplay.textContent = formatTime(currentElapsed);
+                }
             }, 10);
 
-            await enableCameraAndDetection();
+            await startCameraStream();
         }
 
-        async function enableCameraAndDetection() {
+        function releaseCurrentTrack() {
+            if (visionInterval) {
+                clearInterval(visionInterval);
+                visionInterval = null;
+            }
+            if (cameraStream) {
+                cameraStream.getTracks().forEach(track => track.stop());
+                cameraStream = null;
+            }
+            videoFeed.srcObject = null;
+        }
+
+        async function startCameraStream() {
+            releaseCurrentTrack();
+
             if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
                 cameraHint.textContent = 'Prohlížeč nepodporuje kameru – použij tlačítko STOP.';
                 return;
             }
 
+            videoFeed.classList.toggle('mirrored', cameraFacing === 'user');
+
             try {
                 cameraStream = await navigator.mediaDevices.getUserMedia({
-                    video: { facingMode: { ideal: 'environment' } },
+                    video: { facingMode: { ideal: cameraFacing } },
                     audio: false
                 });
                 videoFeed.srcObject = cameraStream;
                 await videoFeed.play();
-                cameraHint.textContent = 'Namiř poskládanou stěnu do rámečku.';
+                cameraHint.textContent = cameraFacing === 'user'
+                    ? 'Přední kamera (na sebe) – namiř poskládanou stěnu do rámečku.'
+                    : 'Zadní kamera – namiř poskládanou stěnu do rámečku.';
 
                 visionInterval = setInterval(detectSolvedFace, 180);
             } catch (err) {
@@ -415,9 +583,15 @@
         function detectSolvedFace() {
             if (state !== 'RUNNING' || videoFeed.readyState < 2) return;
 
+            captureCtx.save();
+            captureCtx.clearRect(0, 0, captureCanvas.width, captureCanvas.height);
+            if (cameraFacing === 'user') {
+                captureCtx.translate(captureCanvas.width, 0);
+                captureCtx.scale(-1, 1);
+            }
             captureCtx.drawImage(videoFeed, 0, 0, captureCanvas.width, captureCanvas.height);
+            captureCtx.restore();
 
-            // Rámeček je uprostřed obrazu (cca 55 % šířky/výšky canvasu)
             const roiSize = Math.floor(captureCanvas.width * 0.55);
             const roiX = Math.floor((captureCanvas.width - roiSize) / 2);
             const roiY = Math.floor((captureCanvas.height - roiSize) / 2);
@@ -442,11 +616,9 @@
                 }
             }
 
-            // Porovnáme všech 9 políček se středovým políčkem (index 4)
             const center = cellColors[4];
             const brightness = (center.r + center.g + center.b) / 3;
 
-            // Ignorujeme příliš tmavý nebo úplně přepálený záběr
             if (brightness < 35 || brightness > 245) {
                 solvedFramesCount = 0;
                 cameraHint.textContent = 'Přibliž kostku do rámečku na dobrém světle.';
@@ -464,7 +636,6 @@
             if (matchingCells >= 8) {
                 solvedFramesCount++;
                 cameraHint.textContent = `Rozpoznána stejná barva (${matchingCells}/9 políček)...`;
-                // Potvrzení ve 3 po sobě jdoucích snímcích (cca 0,54 s)
                 if (solvedFramesCount >= 3) {
                     stopSolving('auto');
                 }
@@ -475,16 +646,9 @@
         }
 
         function stopCamera() {
-            if (visionInterval) {
-                clearInterval(visionInterval);
-                visionInterval = null;
-            }
-            if (cameraStream) {
-                cameraStream.getTracks().forEach(track => track.stop());
-                cameraStream = null;
-            }
-            videoFeed.srcObject = null;
+            releaseCurrentTrack();
             cameraBox.classList.add('hidden');
+            flipCamBtn.classList.add('hidden');
             cameraHint.textContent = '';
         }
 
@@ -499,15 +663,28 @@
         function stopSolving(reason) {
             if (state !== 'RUNNING') return;
             clearAllTimers();
-            currentElapsed = performance.now() - startTime;
+
+            const elapsedSinceStart = performance.now() - startTime;
+            if (direction === 'down') {
+                const remaining = Math.max(0, countdownStartMs - elapsedSinceStart);
+                currentElapsed = countdownStartMs - remaining;
+                timeDisplay.textContent = formatTime(remaining);
+            } else {
+                currentElapsed = elapsedSinceStart;
+                timeDisplay.textContent = formatTime(currentElapsed);
+            }
+
             state = 'FINISHED';
 
-            statusText.textContent = reason === 'auto'
-                ? 'Kostka poskládána! Chceš čas uložit?'
-                : 'Zastaveno ručně! Chceš čas uložit?';
-            timeDisplay.className = 'time-display';
-            timeDisplay.textContent = formatTime(currentElapsed);
+            if (reason === 'auto') {
+                statusText.textContent = 'Kostka poskládána! Chceš čas uložit?';
+            } else if (reason === 'timeout') {
+                statusText.textContent = 'Odpočet skončil! Chceš čas uložit?';
+            } else {
+                statusText.textContent = 'Zastaveno ručně! Chceš čas uložit?';
+            }
 
+            timeDisplay.className = 'time-display';
             mainBtn.classList.add('hidden');
             stopBtn.classList.add('hidden');
             postRunActions.classList.remove('hidden');
@@ -535,10 +712,11 @@
             postRunActions.classList.add('hidden');
             confirmDeleteBox.classList.add('hidden');
             stopBtn.classList.add('hidden');
+            modePanel.classList.remove('hidden');
 
             statusText.textContent = 'Připraveno na další pokus';
             timeDisplay.className = 'time-display';
-            timeDisplay.textContent = '0.00 s';
+            syncInitialDisplay();
 
             mainBtn.textContent = 'SPUSTIT (5s míchání + 5s prohlížení)';
             mainBtn.className = 'btn btn-main';
@@ -573,7 +751,6 @@
             worstStat.textContent = formatTime(worst);
             avgStat.textContent = formatTime(avg);
 
-            // Výpočet zlepšení / zhoršení oproti předchozímu pokusu
             if (times.length >= 2) {
                 const last = times[times.length - 1];
                 const prev = times[times.length - 2];
@@ -590,7 +767,6 @@
                 diffStat.innerHTML = 'Udělej ještě 1 pokus pro porovnání';
             }
 
-            // Výpis historie od nejnovějšího
             for (let i = times.length - 1; i >= 0; i--) {
                 const li = document.createElement('li');
                 li.className = 'history-item';
@@ -615,6 +791,7 @@
         window.addEventListener('beforeunload', stopCamera);
 
         // Inicializace při spuštění
+        syncInitialDisplay();
         updateStats();
     </script>
 </body>
