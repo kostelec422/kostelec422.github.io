@@ -52,9 +52,48 @@
             margin: 10px 0;
             color: #ffffff;
         }
-        .time-display.inspect { color: #ffab00; }
-        .time-display.ready { color: #00e676; }
+        .time-display.scramble { color: #ffab00; }
+        .time-display.inspect { color: #ffd600; }
         .time-display.running { color: #00e5ff; }
+
+        .camera-box {
+            position: relative;
+            width: 240px;
+            height: 240px;
+            margin: 12px auto 6px auto;
+            border-radius: 16px;
+            overflow: hidden;
+            border: 2px solid #444;
+            background-color: #000;
+        }
+        .camera-box video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        .roi-overlay {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 132px;
+            height: 132px;
+            transform: translate(-50%, -50%);
+            border: 2px dashed rgba(0, 229, 255, 0.85);
+            border-radius: 10px;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(3, 1fr);
+            pointer-events: none;
+        }
+        .roi-cell {
+            border: 1px solid rgba(255, 255, 255, 0.25);
+        }
+        .camera-hint {
+            font-size: 12px;
+            color: #bbbbbb;
+            margin-top: 6px;
+            min-height: 18px;
+        }
 
         .btn {
             width: 100%;
@@ -70,7 +109,6 @@
         .btn:active { transform: scale(0.97); }
         
         .btn-main { background-color: #2979ff; color: white; }
-        .btn-start { background-color: #00e676; color: #000000; }
         .btn-stop { background-color: #ff1744; color: white; }
         
         .action-row {
@@ -176,8 +214,27 @@
         <div id="statusText" class="status-text">Připraveno k míchání</div>
         <div id="timeDisplay" class="time-display">0.00 s</div>
 
+        <div id="cameraBox" class="camera-box hidden">
+            <video id="videoFeed" autoplay playsinline muted></video>
+            <div class="roi-overlay">
+                <div class="roi-cell"></div>
+                <div class="roi-cell"></div>
+                <div class="roi-cell"></div>
+                <div class="roi-cell"></div>
+                <div class="roi-cell"></div>
+                <div class="roi-cell"></div>
+                <div class="roi-cell"></div>
+                <div class="roi-cell"></div>
+                <div class="roi-cell"></div>
+            </div>
+        </div>
+        <div id="cameraHint" class="camera-hint"></div>
+
         <!-- Hlavní ovládací tlačítko -->
-        <button id="mainBtn" class="btn btn-main" onclick="handleMainBtn()">SPUSTIT (5s míchání)</button>
+        <button id="mainBtn" class="btn btn-main" onclick="handleMainBtn()">SPUSTIT (5s míchání + 5s prohlížení)</button>
+
+        <!-- Tlačítko pro ruční zastavení při skládání -->
+        <button id="stopBtn" class="btn btn-stop hidden" onclick="stopSolving('manual')">⏹ ZASTAVIT RUČNĚ</button>
 
         <!-- Tlačítka po zastavení (Uložit / Smazat) -->
         <div id="postRunActions" class="action-row hidden">
@@ -225,11 +282,20 @@
     </div>
 
     <script>
-        let state = 'IDLE'; // IDLE, SCRAMBLE, READY, RUNNING, FINISHED
+        let state = 'IDLE'; // IDLE, SCRAMBLE, INSPECT, RUNNING, FINISHED
+        let countdownInterval = null;
         let timerInterval = null;
+        let visionInterval = null;
         let startTime = 0;
         let currentElapsed = 0;
-        let scrambleLeft = 5;
+        let phaseSecondsLeft = 5;
+        let solvedFramesCount = 0;
+        let cameraStream = null;
+
+        const captureCanvas = document.createElement('canvas');
+        captureCanvas.width = 160;
+        captureCanvas.height = 160;
+        const captureCtx = captureCanvas.getContext('2d', { willReadFrequently: true });
 
         // Načtení uložených časů z paměti telefonu
         let times = JSON.parse(localStorage.getItem('rubik_times_ondra')) || [];
@@ -237,8 +303,12 @@
         const statusText = document.getElementById('statusText');
         const timeDisplay = document.getElementById('timeDisplay');
         const mainBtn = document.getElementById('mainBtn');
+        const stopBtn = document.getElementById('stopBtn');
         const postRunActions = document.getElementById('postRunActions');
         const confirmDeleteBox = document.getElementById('confirmDeleteBox');
+        const cameraBox = document.getElementById('cameraBox');
+        const videoFeed = document.getElementById('videoFeed');
+        const cameraHint = document.getElementById('cameraHint');
 
         function formatTime(ms) {
             return (ms / 1000).toFixed(2) + ' s';
@@ -247,68 +317,199 @@
         function handleMainBtn() {
             if (state === 'IDLE') {
                 startScramble();
-            } else if (state === 'READY') {
-                startSolving();
-            } else if (state === 'RUNNING') {
-                stopSolving();
             }
         }
 
         function startScramble() {
+            clearAllTimers();
             state = 'SCRAMBLE';
-            scrambleLeft = 5;
-            mainBtn.classList.add('hidden');
-            timeDisplay.className = 'time-display inspect';
-            statusText.textContent = 'Míchej kostku!';
-            timeDisplay.textContent = scrambleLeft + ' s';
+            phaseSecondsLeft = 5;
+            solvedFramesCount = 0;
 
-            timerInterval = setInterval(() => {
-                scrambleLeft--;
-                if (scrambleLeft > 0) {
-                    timeDisplay.textContent = scrambleLeft + ' s';
+            mainBtn.classList.add('hidden');
+            stopBtn.classList.add('hidden');
+            cameraBox.classList.add('hidden');
+            cameraHint.textContent = '';
+
+            timeDisplay.className = 'time-display scramble';
+            statusText.textContent = 'Míchej kostku!';
+            timeDisplay.textContent = phaseSecondsLeft + ' s';
+
+            countdownInterval = setInterval(() => {
+                phaseSecondsLeft--;
+                if (phaseSecondsLeft > 0) {
+                    timeDisplay.textContent = phaseSecondsLeft + ' s';
                 } else {
-                    clearInterval(timerInterval);
-                    setReadyState();
+                    clearInterval(countdownInterval);
+                    startInspection();
                 }
             }, 1000);
         }
 
-        function setReadyState() {
-            state = 'READY';
-            statusText.textContent = 'Kostka zamíchaná! Ťukni na START';
-            timeDisplay.className = 'time-display ready';
-            timeDisplay.textContent = 'START';
-            
-            mainBtn.textContent = '▶ START';
-            mainBtn.className = 'btn btn-start';
-            mainBtn.classList.remove('hidden');
+        function startInspection() {
+            state = 'INSPECT';
+            phaseSecondsLeft = 5;
+
+            timeDisplay.className = 'time-display inspect';
+            statusText.textContent = 'Podívej se na kostku (5 s)...';
+            timeDisplay.textContent = phaseSecondsLeft + ' s';
+
+            countdownInterval = setInterval(() => {
+                phaseSecondsLeft--;
+                if (phaseSecondsLeft > 0) {
+                    timeDisplay.textContent = phaseSecondsLeft + ' s';
+                } else {
+                    clearInterval(countdownInterval);
+                    startSolvingWithCamera();
+                }
+            }, 1000);
         }
 
-        function startSolving() {
+        async function startSolvingWithCamera() {
             state = 'RUNNING';
-            statusText.textContent = 'Skládáš... Hodně štěstí!';
+            solvedFramesCount = 0;
+
+            statusText.textContent = 'Skládáš... Kamera hlídá složení';
             timeDisplay.className = 'time-display running';
-            
-            mainBtn.textContent = '⏹ STOP';
-            mainBtn.className = 'btn btn-stop';
+            cameraBox.classList.remove('hidden');
+            stopBtn.classList.remove('hidden');
+            cameraHint.textContent = 'Zapínám kameru...';
 
             startTime = performance.now();
             timerInterval = setInterval(() => {
                 currentElapsed = performance.now() - startTime;
                 timeDisplay.textContent = formatTime(currentElapsed);
             }, 10);
+
+            await enableCameraAndDetection();
         }
 
-        function stopSolving() {
-            clearInterval(timerInterval);
+        async function enableCameraAndDetection() {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                cameraHint.textContent = 'Prohlížeč nepodporuje kameru – použij tlačítko STOP.';
+                return;
+            }
+
+            try {
+                cameraStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: { ideal: 'environment' } },
+                    audio: false
+                });
+                videoFeed.srcObject = cameraStream;
+                await videoFeed.play();
+                cameraHint.textContent = 'Namiř poskládanou stěnu do rámečku.';
+
+                visionInterval = setInterval(detectSolvedFace, 180);
+            } catch (err) {
+                cameraHint.textContent = 'Kamera nebyla povolena – můžeš zastavit ručně tlačítkem STOP.';
+            }
+        }
+
+        function colorDistance(c1, c2) {
+            const dr = c1.r - c2.r;
+            const dg = c1.g - c2.g;
+            const db = c1.b - c2.b;
+            return Math.sqrt(dr * dr + dg * dg + db * db);
+        }
+
+        function detectSolvedFace() {
+            if (state !== 'RUNNING' || videoFeed.readyState < 2) return;
+
+            captureCtx.drawImage(videoFeed, 0, 0, captureCanvas.width, captureCanvas.height);
+
+            // Rámeček je uprostřed obrazu (cca 55 % šířky/výšky canvasu)
+            const roiSize = Math.floor(captureCanvas.width * 0.55);
+            const roiX = Math.floor((captureCanvas.width - roiSize) / 2);
+            const roiY = Math.floor((captureCanvas.height - roiSize) / 2);
+            const cellSize = roiSize / 3;
+            const patchSize = Math.max(4, Math.floor(cellSize * 0.35));
+
+            const cellColors = [];
+            for (let row = 0; row < 3; row++) {
+                for (let col = 0; col < 3; col++) {
+                    const cx = Math.floor(roiX + (col + 0.5) * cellSize - patchSize / 2);
+                    const cy = Math.floor(roiY + (row + 0.5) * cellSize - patchSize / 2);
+                    const data = captureCtx.getImageData(cx, cy, patchSize, patchSize).data;
+
+                    let r = 0, g = 0, b = 0, count = 0;
+                    for (let i = 0; i < data.length; i += 4) {
+                        r += data[i];
+                        g += data[i + 1];
+                        b += data[i + 2];
+                        count++;
+                    }
+                    cellColors.push({ r: r / count, g: g / count, b: b / count });
+                }
+            }
+
+            // Porovnáme všech 9 políček se středovým políčkem (index 4)
+            const center = cellColors[4];
+            const brightness = (center.r + center.g + center.b) / 3;
+
+            // Ignorujeme příliš tmavý nebo úplně přepálený záběr
+            if (brightness < 35 || brightness > 245) {
+                solvedFramesCount = 0;
+                cameraHint.textContent = 'Přibliž kostku do rámečku na dobrém světle.';
+                return;
+            }
+
+            let matchingCells = 0;
+            const threshold = 42;
+            for (let i = 0; i < 9; i++) {
+                if (colorDistance(cellColors[i], center) <= threshold) {
+                    matchingCells++;
+                }
+            }
+
+            if (matchingCells >= 8) {
+                solvedFramesCount++;
+                cameraHint.textContent = `Rozpoznána stejná barva (${matchingCells}/9 políček)...`;
+                // Potvrzení ve 3 po sobě jdoucích snímcích (cca 0,54 s)
+                if (solvedFramesCount >= 3) {
+                    stopSolving('auto');
+                }
+            } else {
+                solvedFramesCount = 0;
+                cameraHint.textContent = `Shoda barvy: ${matchingCells}/9 políček v rámečku.`;
+            }
+        }
+
+        function stopCamera() {
+            if (visionInterval) {
+                clearInterval(visionInterval);
+                visionInterval = null;
+            }
+            if (cameraStream) {
+                cameraStream.getTracks().forEach(track => track.stop());
+                cameraStream = null;
+            }
+            videoFeed.srcObject = null;
+            cameraBox.classList.add('hidden');
+            cameraHint.textContent = '';
+        }
+
+        function clearAllTimers() {
+            if (countdownInterval) clearInterval(countdownInterval);
+            if (timerInterval) clearInterval(timerInterval);
+            countdownInterval = null;
+            timerInterval = null;
+            stopCamera();
+        }
+
+        function stopSolving(reason) {
+            if (state !== 'RUNNING') return;
+            clearAllTimers();
             currentElapsed = performance.now() - startTime;
             state = 'FINISHED';
 
-            statusText.textContent = 'Hotovo! Chceš čas uložit?';
+            statusText.textContent = reason === 'auto'
+                ? 'Kostka poskládána! Chceš čas uložit?'
+                : 'Zastaveno ručně! Chceš čas uložit?';
             timeDisplay.className = 'time-display';
             timeDisplay.textContent = formatTime(currentElapsed);
 
             mainBtn.classList.add('hidden');
+            stopBtn.classList.add('hidden');
             postRunActions.classList.remove('hidden');
         }
 
@@ -329,15 +530,17 @@
         }
 
         function resetToIdle() {
+            clearAllTimers();
             state = 'IDLE';
             postRunActions.classList.add('hidden');
             confirmDeleteBox.classList.add('hidden');
+            stopBtn.classList.add('hidden');
 
             statusText.textContent = 'Připraveno na další pokus';
             timeDisplay.className = 'time-display';
             timeDisplay.textContent = '0.00 s';
 
-            mainBtn.textContent = 'SPUSTIT (5s míchání)';
+            mainBtn.textContent = 'SPUSTIT (5s míchání + 5s prohlížení)';
             mainBtn.className = 'btn btn-main';
             mainBtn.classList.remove('hidden');
         }
@@ -408,6 +611,8 @@
                 updateStats();
             }
         }
+
+        window.addEventListener('beforeunload', stopCamera);
 
         // Inicializace při spuštění
         updateStats();
