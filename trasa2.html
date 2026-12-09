@@ -24,7 +24,6 @@
   button.mic { background: #16a34a; }
   button.mic.on { background: #dc2626; }
 
-  /* Žárovka */
   #bulb {
     font-size: 64px;
     cursor: pointer;
@@ -35,29 +34,50 @@
     opacity: 0.55;
     transition: filter 0.3s, opacity 0.3s;
   }
-  #bulb.running { opacity: 1; filter: none; animation: blink 0.35s infinite alternate; }
   #bulb.on {
     opacity: 1;
-    filter: drop-shadow(0 0 10px #facc15);
+    filter: drop-shadow(0 0 10px #facc15) drop-shadow(0 0 22px #fde047);
   }
   #bulb.big {
     opacity: 1;
-    filter: drop-shadow(0 0 20px #fff) drop-shadow(0 0 50px #fde047) drop-shadow(0 0 90px #facc15);
-  }
-  @keyframes blink {
-    from { filter: drop-shadow(0 0 4px #facc15); }
-    to   { filter: drop-shadow(0 0 22px #facc15) drop-shadow(0 0 40px #fde047); }
+    filter:
+      drop-shadow(0 0 6px #fff)
+      drop-shadow(0 0 18px #fff)
+      drop-shadow(0 0 36px #fff)
+      drop-shadow(0 0 60px #fde047)
+      drop-shadow(0 0 100px #facc15)
+      drop-shadow(0 0 150px #facc15);
   }
 
-  /* Malá žárovka: slabé, tlumené oranžové světlo (displej je ztmavený), stránka zůstává ovladatelná */
-  #small { display: none; position: fixed; inset: 0; background: radial-gradient(circle at 50% 35%, #ffb84d 0%, #8a5a10 65%, #2e1c00 100%); opacity: 0.8; z-index: 998; pointer-events: none; }
+  #small {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: #ffc83a;
+    opacity: 0.28;
+    z-index: 998;
+    pointer-events: none;
+  }
 
-  /* Velká žárovka: celá obrazovka svítí čistě bíle, nejvíc jak jde */
-  #big { display: none; position: fixed; inset: 0; background: #fff; z-index: 999; align-items: flex-end; justify-content: center; padding: 24px; color: #999; font-size: 15px; text-align: center; cursor: pointer; }
+  #big {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: #ffffff;
+    z-index: 9999;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 24px;
+    color: #555;
+    font-size: 15px;
+    text-align: center;
+    cursor: pointer;
+  }
 
   #voice { margin-bottom: 12px; }
   #heard { color: #444; font-size: 14px; min-height: 18px; margin-top: 6px; word-break: break-word; }
   #hint { color: #888; font-size: 12px; margin-top: 4px; line-height: 1.4; }
+  #warning { color: #b45309; font-size: 13px; margin-top: 8px; line-height: 1.4; }
 
   #stage { margin: 15px 0 5px; min-height: 120px; }
   #result { font-size: 90px; min-height: 110px; }
@@ -74,6 +94,30 @@
 
   #historyTitle { font-size: 14px; color: #888; margin-top: 15px; }
   #history { margin-top: 10px; text-align: left; max-height: 200px; overflow-y: auto; border-top: 1px solid #ddd; padding-top: 10px; font-size: 26px; line-height: 1.5; word-break: break-all; }
+
+  /* Úkol – zamyká celou obrazovku */
+  #quest {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: #fff7e0;
+    z-index: 10001;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    overflow-y: auto;
+  }
+  .qbox { max-width: 420px; width: 100%; text-align: center; }
+  .qbox h2 { margin: 0 0 14px; color: #333; }
+  .qbox input[type=text], .qbox input[type=password] { width: 100%; font-size: 18px; padding: 12px; border: 2px solid #ccc; border-radius: 10px; margin: 6px 0; }
+  .qtask { font-size: 26px; font-weight: bold; color: #b45309; margin: 14px 0; word-break: break-word; }
+  #qMsg { min-height: 22px; margin: 10px 0; color: #444; font-size: 16px; }
+  #qMsg.err { color: #dc2626; }
+  #qMsg.ok { color: #16a34a; font-weight: bold; }
+  .qquick button { font-size: 15px; padding: 8px 14px; background: #f59e0b; }
+  button.red { background: #dc2626; }
+  button.red:hover { background: #b91c1c; }
+  .qsmall { font-size: 12px; color: #888; margin-top: 6px; }
 </style>
 </head>
 <body>
@@ -83,6 +127,10 @@
 <div id="small"></div>
 <div id="big" onclick="setBulb('off')">Klepni nebo řekni „vypnout žárovku“</div>
 
+<div id="quest">
+  <div class="qbox" id="qbox"></div>
+</div>
+
 <div class="box">
   <div id="bulb" onclick="toggleBulb()" role="button" aria-label="Svítilna">💡</div>
   <div id="bulbMsg" style="color:#b45309;font-size:13px;min-height:16px;margin-bottom:8px;"></div>
@@ -90,7 +138,14 @@
   <div id="voice">
     <button id="micBtn" class="mic" onclick="toggleListen()">🎤 Zapnout hlasové pokyny</button>
     <div id="heard"></div>
-    <div id="hint">Řekni: „vybrat šipku doleva doprava nahoru“, „zapnout žárovku“, „zapnout velkou žárovku“, „vypnout žárovku“.</div>
+    <div id="hint">
+      „zapnout žárovku“ = slabší (ulice)<br>
+      „zapnout velkou žárovku“ = maximální jas (les)<br>
+      „vypnout žárovku“
+    </div>
+    <div id="warning">
+      Baterka svítí jen dokud je stránka otevřená a obrazovka zapnutá. Po vypnutí obrazovky ji prohlížeč vždy zhasne.
+    </div>
   </div>
 
   <div class="arrows" id="arrows"></div>
@@ -125,9 +180,15 @@
   ];
   const colors = ["#f87171", "#60a5fa", "#34d399", "#fbbf24"];
   const SEGMENTS = 12;
+  const QUEST_EVERY = 2; // úkol se objeví po každém druhém losování
+  const MODEL = "claude-sonnet-5-5";
   const selected = new Set();
   const history = [];
   let busy = false;
+  let pickCount = 0;
+  let questActive = false;
+  let questLoc = "";
+  let questTask = "";
 
   const arrowsEl = document.getElementById("arrows");
   const resultEl = document.getElementById("result");
@@ -141,28 +202,39 @@
   const smallEl = document.getElementById("small");
   const heardEl = document.getElementById("heard");
   const micBtn = document.getElementById("micBtn");
+  const questEl = document.getElementById("quest");
+  const qbox = document.getElementById("qbox");
 
-  /* ---------- Žárovka: 'off' | 'on' (malá: svítilna + slabé tlumené světlo) | 'big' (velká: svítilna + celá obrazovka bíle) ---------- */
   let bulbMode = "off", torchStream = null, wake = null;
 
   async function torchOn() {
-    if (torchStream) return;
+    if (torchStream) return true;
     const msg = document.getElementById("bulbMsg");
     msg.textContent = "";
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } } });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" } }
+      });
       const track = stream.getVideoTracks()[0];
       const caps = track.getCapabilities ? track.getCapabilities() : {};
-      if (!caps.torch) { stream.getTracks().forEach(t => t.stop()); throw new Error("no torch"); }
+      if (!caps.torch) {
+        stream.getTracks().forEach(t => t.stop());
+        throw new Error("no torch");
+      }
       await track.applyConstraints({ advanced: [{ torch: true }] });
       torchStream = stream;
+      return true;
     } catch (e) {
-      msg.textContent = "Svítilnu telefonu se nepodařilo zapnout (nepodporuje to prohlížeč nebo chybí povolení kamery).";
+      msg.textContent = "Svítilnu se nepodařilo zapnout (chybí povolení nebo prohlížeč to nepodporuje).";
+      return false;
     }
   }
 
   function torchOff() {
-    if (torchStream) { torchStream.getTracks().forEach(t => t.stop()); torchStream = null; }
+    if (torchStream) {
+      torchStream.getTracks().forEach(t => t.stop());
+      torchStream = null;
+    }
   }
 
   async function setBulb(mode) {
@@ -170,15 +242,21 @@
     bulbEl.className = mode === "off" ? "" : (mode === "big" ? "big" : "on");
     bigEl.style.display = mode === "big" ? "flex" : "none";
     smallEl.style.display = mode === "on" ? "block" : "none";
-    if (mode === "off") torchOff(); else await torchOn();
+
+    if (mode === "off") {
+      torchOff();
+    } else {
+      await torchOn();
+    }
     updateWake();
   }
 
-  function toggleBulb() { setBulb(bulbMode === "off" ? "on" : "off"); }
+  function toggleBulb() {
+    setBulb(bulbMode === "off" ? "on" : "off");
+  }
 
-  /* Udržuje displej zapnutý, dokud svítí žárovka nebo se poslouchá (jinak prohlížeč stránku uspí) */
   async function updateWake() {
-    const need = listening || bulbMode !== "off";
+    const need = listening || bulbMode !== "off" || questActive;
     if (need && !wake && navigator.wakeLock) {
       try {
         wake = await navigator.wakeLock.request("screen");
@@ -189,11 +267,18 @@
       wake = null;
     }
   }
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") updateWake();
+
+  document.addEventListener("visibilitychange", async () => {
+    if (document.visibilityState === "visible") {
+      updateWake();
+      if (bulbMode !== "off") {
+        torchStream = null;
+        await torchOn();
+      }
+    }
   });
 
-  /* ---------- Hlasové pokyny ---------- */
+  // Hlasové ovládání
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   let rec = null, listening = false, pendingUntil = 0;
 
@@ -211,18 +296,17 @@
   }
 
   function handleSpeech(raw) {
+    if (questActive) return;
     const t = norm(raw);
     heardEl.textContent = "Slyšel jsem: „" + raw.trim() + "“";
 
-    /* Žárovka */
-    if (/zarovk|svitiln/.test(t)) {
+    if (/zarovk|svitiln|baterk/.test(t)) {
       if (/vypn|zhasn/.test(t)) setBulb("off");
       else if (/velk/.test(t)) setBulb("big");
       else if (/zapn|rozsvit|svit/.test(t)) setBulb("on");
       return;
     }
 
-    /* Výběr šipky: „vybrat šipku doleva doprava nahoru“ (směry můžou přijít i v další větě do 8 s) */
     const now = Date.now();
     const hasKey = /sipk|vybr|vyber/.test(t);
     const dirs = [];
@@ -250,7 +334,9 @@
       }
     };
     rec.onerror = e => {
-      if (e.error !== "no-speech" && e.error !== "aborted") heardEl.textContent = "Chyba rozpoznávání: " + e.error;
+      if (e.error !== "no-speech" && e.error !== "aborted") {
+        heardEl.textContent = "Chyba rozpoznávání: " + e.error;
+      }
       if (e.error === "not-allowed" || e.error === "service-not-allowed") {
         listening = false;
         heardEl.textContent = "Chybí povolení mikrofonu.";
@@ -276,7 +362,10 @@
       try { rec.stop(); } catch (_) {}
       heardEl.textContent = "";
     } else {
-      if (!SR) { heardEl.textContent = "Tento prohlížeč nepodporuje rozpoznávání řeči (zkus Chrome)."; return; }
+      if (!SR) {
+        heardEl.textContent = "Tento prohlížeč nepodporuje rozpoznávání řeči (zkus Chrome).";
+        return;
+      }
       listening = true;
       makeRec();
     }
@@ -284,9 +373,6 @@
     updateWake();
   }
 
-  /* ---------- Tlačítka bez dotyku displeje ---------- */
-  /* Web nevidí hlasitost ani boční tlačítka. Jde ale zachytit tlačítko sluchátek / hodinek / ovládání médií:
-     po prvním dotyku hraje tichý zvuk a jeho „play/pause/další/předchozí“ zapíná a vypíná poslech. */
   let mediaReady = false, silentAudio = null;
   function silentWav() {
     const sr = 8000, n = sr, b = new ArrayBuffer(44 + n), v = new DataView(b);
@@ -315,12 +401,223 @@
   }
   document.addEventListener("pointerdown", initMedia, { once: true });
 
-  /* Poslech se zkusí zapnout hned po otevření stránky (když je mikrofon už povolený) */
   window.addEventListener("load", () => {
-    if (SR && !listening) { listening = true; makeRec(); updateMic(); updateWake(); }
+    if (SR && !listening) {
+      listening = true;
+      makeRec();
+      updateMic();
+      updateWake();
+    }
   });
 
-  /* ---------- Losování ---------- */
+  // ===== ÚKOLY (kde jsi → úkol → fotka → kontrola) =====
+  function getKey() { try { return localStorage.getItem("anthropic_key") || ""; } catch (_) { return ""; } }
+  function setKey(k) { try { localStorage.setItem("anthropic_key", k); } catch (_) {} }
+
+  async function callClaude(content, maxTokens) {
+    const key = getKey();
+    if (!key) throw new Error("Chybí API klíč.");
+    const res = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": key,
+        "anthropic-version": "2023-06-01",
+        "anthropic-dangerous-direct-browser-access": "true"
+      },
+      body: JSON.stringify({
+        model: MODEL,
+        max_tokens: maxTokens || 300,
+        messages: [{ role: "user", content: content }]
+      })
+    });
+    if (!res.ok) {
+      let detail = "";
+      try { detail = (await res.json()).error.message; } catch (_) {}
+      throw new Error("Chyba API (" + res.status + ") " + detail);
+    }
+    const data = await res.json();
+    return (data.content || []).map(c => c.text || "").join("");
+  }
+
+  function parseJson(text) {
+    const m = text.match(/\{[\s\S]*\}/);
+    if (!m) throw new Error("Neplatná odpověď.");
+    return JSON.parse(m[0]);
+  }
+
+  function setQMsg(text, cls) {
+    const el = document.getElementById("qMsg");
+    if (!el) return;
+    el.textContent = text;
+    el.className = cls || "";
+  }
+
+  function startQuest() {
+    if (questActive) return;
+    questActive = true;
+    questLoc = "";
+    questTask = "";
+    questEl.style.display = "flex";
+    updateWake();
+    renderLocStep();
+  }
+
+  function renderLocStep() {
+    const needKey = !getKey();
+    qbox.innerHTML =
+      '<h2>📍 Úkol!</h2>' +
+      '<div>Napiš, kde právě jsi.</div>' +
+      '<input type="text" id="qLoc" placeholder="např. les, ulice, obchod, doma…" autocomplete="off">' +
+      '<div class="qquick">' +
+        '<button type="button" data-loc="ulice">ulice</button>' +
+        '<button type="button" data-loc="les">les</button>' +
+        '<button type="button" data-loc="obchod">obchod</button>' +
+        '<button type="button" data-loc="doma">doma</button>' +
+      '</div>' +
+      (needKey
+        ? '<input type="password" id="qKey" placeholder="Anthropic API klíč (uloží se jen v tomto zařízení)" autocomplete="off">' +
+          '<div class="qsmall">Klíč je potřeba ke zjištění úkolu a kontrole fotek.</div>'
+        : '') +
+      '<div id="qMsg"></div>' +
+      '<button type="button" id="qGo">Potvrdit místo</button>';
+
+    qbox.querySelectorAll("[data-loc]").forEach(b => {
+      b.onclick = () => { document.getElementById("qLoc").value = b.getAttribute("data-loc"); };
+    });
+    document.getElementById("qGo").onclick = submitLoc;
+    document.getElementById("qLoc").addEventListener("keydown", e => { if (e.key === "Enter") submitLoc(); });
+  }
+
+  async function submitLoc() {
+    const loc = document.getElementById("qLoc").value.trim();
+    const keyEl = document.getElementById("qKey");
+    if (keyEl && keyEl.value.trim()) setKey(keyEl.value.trim());
+    if (!loc) { setQMsg("Napiš, kde jsi.", "err"); return; }
+    if (!getKey()) { setQMsg("Vlož API klíč.", "err"); return; }
+    questLoc = loc;
+
+    const btn = document.getElementById("qGo");
+    btn.disabled = true;
+    setQMsg("Vymýšlím úkol…");
+    try {
+      const txt = await callClaude(
+        "Uživatel se nachází na tomto místě: \"" + loc + "\". " +
+        "Vymysli jednu konkrétní, běžnou a snadno vyfotitelnou věc, kterou by tam mohl najít " +
+        "(předmět, rostlina, značka, kus nábytku apod. – nikdy ne člověk). " +
+        "Pokaždé zvol něco jiného. Odpověz pouze JSON ve tvaru {\"task\":\"stručný popis věci česky\"}.",
+        200
+      );
+      const obj = parseJson(txt);
+      if (!obj.task) throw new Error("Prázdný úkol.");
+      questTask = String(obj.task);
+      renderTaskStep();
+    } catch (e) {
+      btn.disabled = false;
+      setQMsg("Nepodařilo se získat úkol: " + e.message, "err");
+    }
+  }
+
+  function renderTaskStep() {
+    qbox.innerHTML =
+      '<h2>🔎 Najdi a vyfoť</h2>' +
+      '<div class="qtask" id="qTask"></div>' +
+      '<div style="color:#666;font-size:14px;">Místo: <span id="qLocShow"></span></div>' +
+      '<div id="qMsg"></div>' +
+      '<div id="qBtns">' +
+        '<button type="button" id="qFound">📷 Našel jsem to – vyfotit</button><br>' +
+        '<button type="button" id="qMissing" class="red">📷 Tady to není – vyfotit místo</button>' +
+      '</div>' +
+      '<input type="file" id="fFound" accept="image/*" capture="environment" style="display:none">' +
+      '<input type="file" id="fMissing" accept="image/*" capture="environment" style="display:none">';
+    document.getElementById("qTask").textContent = questTask;
+    document.getElementById("qLocShow").textContent = questLoc;
+
+    const fFound = document.getElementById("fFound");
+    const fMissing = document.getElementById("fMissing");
+    document.getElementById("qFound").onclick = () => fFound.click();
+    document.getElementById("qMissing").onclick = () => fMissing.click();
+    fFound.onchange = () => { if (fFound.files[0]) handlePhoto(fFound.files[0], false); fFound.value = ""; };
+    fMissing.onchange = () => { if (fMissing.files[0]) handlePhoto(fMissing.files[0], true); fMissing.value = ""; };
+  }
+
+  function fileToBase64(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        const MAX = 1280;
+        let w = img.naturalWidth, h = img.naturalHeight;
+        const s = Math.min(1, MAX / Math.max(w, h));
+        w = Math.round(w * s); h = Math.round(h * s);
+        const c = document.createElement("canvas");
+        c.width = w; c.height = h;
+        c.getContext("2d").drawImage(img, 0, 0, w, h);
+        URL.revokeObjectURL(url);
+        resolve(c.toDataURL("image/jpeg", 0.8).split(",")[1]);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Fotku se nepodařilo načíst.")); };
+      img.src = url;
+    });
+  }
+
+  function setQBtnsDisabled(d) {
+    document.querySelectorAll("#qBtns button").forEach(b => b.disabled = d);
+  }
+
+  async function handlePhoto(file, claimedMissing) {
+    setQBtnsDisabled(true);
+    setQMsg("Kontroluji fotku…");
+    try {
+      const b64 = await fileToBase64(file);
+      const claim = claimedMissing
+        ? "Uživatel tvrdí, že tuto věc na místě nikde nenašel, a fotí místo jako důkaz, že tam není."
+        : "Uživatel tvrdí, že tuto věc našel a fotka ji ukazuje.";
+      const txt = await callClaude([
+        { type: "image", source: { type: "base64", media_type: "image/jpeg", data: b64 } },
+        { type: "text", text:
+          "Úkol: najít a vyfotit věc: \"" + questTask + "\" (místo: \"" + questLoc + "\"). " + claim + " " +
+          "Posuď fotku: je hledaná věc na ní skutečně vidět? " +
+          "Odpověz pouze JSON ve tvaru {\"present\":true nebo false,\"comment\":\"jedna krátká věta česky\"}." }
+      ], 250);
+      const r = parseJson(txt);
+      const present = r.present === true;
+      const comment = r.comment ? String(r.comment) : "";
+
+      if (!claimedMissing) {
+        if (present) { questDone("Splněno! " + comment); return; }
+        setQMsg("Na fotce to nevidím. " + comment + " Zkus to najít a vyfotit znovu.", "err");
+      } else {
+        if (present) {
+          setQMsg("Je to tam! " + comment + " Musíš to najít.", "err");
+        } else {
+          questDone("Dobře, tady to opravdu není. " + comment);
+          return;
+        }
+      }
+    } catch (e) {
+      setQMsg("Chyba: " + e.message, "err");
+    }
+    setQBtnsDisabled(false);
+  }
+
+  function questDone(message) {
+    qbox.innerHTML =
+      '<h2>✅ Hotovo</h2>' +
+      '<div id="qMsg" class="ok"></div>' +
+      '<button type="button" id="qClose">Pokračovat</button>';
+    setQMsg(message, "ok");
+    document.getElementById("qClose").onclick = closeQuest;
+  }
+
+  function closeQuest() {
+    questActive = false;
+    questEl.style.display = "none";
+    qbox.innerHTML = "";
+    updateWake();
+  }
+
+  // Losování
   function shuffle(a) {
     for (let i = a.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -329,7 +626,6 @@
     return a;
   }
 
-  /* Náhodný výběr: stejná hodnota smí padnout 2x po sobě, ale ne 3x */
   function makeTracker() { return { last: [] }; }
 
   function drawNoTriple(tracker, list) {
@@ -351,7 +647,7 @@
     const d = document.createElement("div");
     d.className = "arrow";
     d.innerHTML = o.symbol + '<span class="tick"></span>';
-    d.onclick = () => { if (!busy) toggle(i, d); };
+    d.onclick = () => { if (!busy && !questActive) toggle(i, d); };
     arrowsEl.appendChild(d);
   });
 
@@ -380,7 +676,7 @@
   }
 
   function pick() {
-    if (busy) return;
+    if (busy || questActive) return;
     if (selected.size === 0) {
       infoEl.textContent = "Nejdřív zaškrtni aspoň jednu šipku.";
       resultEl.textContent = "";
@@ -408,9 +704,13 @@
     history.push(chosen.symbol);
     renderHistory();
     setBusy(false);
+
+    pickCount++;
+    if (pickCount % QUEST_EVERY === 0) {
+      setTimeout(startQuest, 1200);
+    }
   }
 
-  /* 1) Ruleta */
   function animRoulette(arr, winnerIdx) {
     const ITEM = 100, TOTAL = 50, WIN_POS = 40;
     stripEl.innerHTML = "";
@@ -434,7 +734,6 @@
     setTimeout(() => finish(winnerIdx), 5300);
   }
 
-  /* 2) Kolo štěstí – 12 dílů, šipky se střídají dokola */
   function wheelSlots(arr) {
     const slots = [];
     for (let i = 0; i < SEGMENTS; i++) slots.push(arr[i % arr.length]);
@@ -496,7 +795,6 @@
     setTimeout(() => finish(winnerIdx), 5300);
   }
 
-  /* 3) Obrys čtverce, který postupně zpomaluje */
   function animSquare(arr, winnerIdx) {
     const tiles = arrowsEl.children;
     const order = shuffle(arr.slice());
@@ -537,7 +835,7 @@
   }
 
   function clearHistory() {
-    if (busy) return;
+    if (busy || questActive) return;
     history.length = 0;
     arrowTracker.last = [];
     renderHistory();
@@ -552,6 +850,11 @@
       el.querySelector(".tick").textContent = "";
     });
   }
+
+  // Zákaz opuštění úkolu zpětným tlačítkem / zavřením
+  window.addEventListener("beforeunload", e => {
+    if (questActive) { e.preventDefault(); e.returnValue = ""; }
+  });
 </script>
 
 </body>
