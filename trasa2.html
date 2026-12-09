@@ -109,7 +109,7 @@
   }
   .qbox { max-width: 420px; width: 100%; text-align: center; }
   .qbox h2 { margin: 0 0 14px; color: #333; }
-  .qbox input[type=text], .qbox input[type=password] { width: 100%; font-size: 18px; padding: 12px; border: 2px solid #ccc; border-radius: 10px; margin: 6px 0; }
+  .qbox input[type=text] { width: 100%; font-size: 18px; padding: 12px; border: 2px solid #ccc; border-radius: 10px; margin: 6px 0; }
   .qtask { font-size: 26px; font-weight: bold; color: #b45309; margin: 14px 0; word-break: break-word; }
   #qMsg { min-height: 22px; margin: 10px 0; color: #444; font-size: 16px; }
   #qMsg.err { color: #dc2626; }
@@ -181,14 +181,13 @@
   const colors = ["#f87171", "#60a5fa", "#34d399", "#fbbf24"];
   const SEGMENTS = 12;
   const QUEST_EVERY = 2; // úkol se objeví po každém druhém losování
-  const MODEL = "claude-sonnet-5-5";
   const selected = new Set();
   const history = [];
   let busy = false;
   let pickCount = 0;
   let questActive = false;
   let questLoc = "";
-  let questTask = "";
+  let questTask = null; // { cz, kw }
 
   const arrowsEl = document.getElementById("arrows");
   const resultEl = document.getElementById("result");
@@ -408,42 +407,132 @@
       updateMic();
       updateWake();
     }
+    // Model na rozpoznávání fotek se stáhne předem na pozadí (bez API klíče)
+    loadModel().catch(() => {});
   });
 
-  // ===== ÚKOLY (kde jsi → úkol → fotka → kontrola) =====
-  function getKey() { try { return localStorage.getItem("anthropic_key") || ""; } catch (_) { return ""; } }
-  function setKey(k) { try { localStorage.setItem("anthropic_key", k); } catch (_) {} }
+  // ===== ÚKOLY (kde jsi → úkol → fotka → kontrola přímo v zařízení) =====
+  // kw = přesné anglické názvy tříd modelu MobileNet (ImageNet)
+  const TASKS = {
+    les: [
+      { cz: "lavička", kw: ["park bench"] },
+      { cz: "houba", kw: ["mushroom", "agaric", "bolete", "fungus", "earthstar", "stinkhorn", "hen-of-the-woods", "coral fungus", "gyromitra"] },
+      { cz: "žalud", kw: ["acorn"] },
+      { cz: "kopretina nebo jiná luční květina", kw: ["daisy", "yellow lady's slipper"] },
+      { cz: "plot", kw: ["picket fence", "worm fence", "chain-link fence"] },
+      { cz: "most nebo lávka", kw: ["steel arch bridge", "viaduct", "suspension bridge", "pier"] },
+      { cz: "dřevěná chata nebo stodola", kw: ["barn", "log cabin", "boathouse", "mobile home", "shed"] },
+      { cz: "popelnice nebo odpadkový koš", kw: ["ashcan", "trash can", "garbage can", "wastebin", "dustbin"] },
+      { cz: "kolo", kw: ["mountain bike", "bicycle-built-for-two", "all-terrain bike", "off-roader"] },
+      { cz: "ptačí budka", kw: ["birdhouse"] },
+      { cz: "směrovka nebo cedule", kw: ["street sign", "signboard", "sign"] }
+    ],
+    ulice: [
+      { cz: "dopravní značka", kw: ["street sign"] },
+      { cz: "semafor", kw: ["traffic light", "traffic signal", "stoplight"] },
+      { cz: "parkovací automat", kw: ["parking meter"] },
+      { cz: "popelnice nebo odpadkový koš", kw: ["ashcan", "trash can", "garbage can", "wastebin", "dustbin"] },
+      { cz: "poštovní schránka", kw: ["mailbox", "letter box"] },
+      { cz: "lavička", kw: ["park bench"] },
+      { cz: "auto", kw: ["sports car", "sport car", "cab", "hack", "taxi", "taxicab", "minivan", "pickup", "pickup truck", "jeep", "landrover", "limousine", "limo", "convertible", "station wagon", "beach wagon", "racer", "race car", "police van", "model t"] },
+      { cz: "kolo", kw: ["mountain bike", "bicycle-built-for-two", "all-terrain bike", "off-roader"] },
+      { cz: "autobus", kw: ["school bus", "minibus", "trolleybus", "trolley coach"] },
+      { cz: "tramvaj", kw: ["streetcar", "tram", "tramcar", "trolley", "trolley car"] },
+      { cz: "kanálový poklop", kw: ["manhole cover"] },
+      { cz: "plot", kw: ["picket fence", "worm fence", "chain-link fence"] },
+      { cz: "kostel", kw: ["church", "church building"] },
+      { cz: "fontána", kw: ["fountain"] },
+      { cz: "telefonní automat", kw: ["pay-phone", "pay-station"] }
+    ],
+    obchod: [
+      { cz: "nákupní vozík", kw: ["shopping cart"] },
+      { cz: "nákupní košík", kw: ["shopping basket"] },
+      { cz: "banán", kw: ["banana"] },
+      { cz: "citron", kw: ["lemon"] },
+      { cz: "pomeranč", kw: ["orange"] },
+      { cz: "jablko", kw: ["granny smith"] },
+      { cz: "jahody", kw: ["strawberry"] },
+      { cz: "brokolice", kw: ["broccoli"] },
+      { cz: "okurka", kw: ["cucumber", "cuke"] },
+      { cz: "láhev", kw: ["water bottle", "pop bottle", "soda bottle", "beer bottle", "wine bottle", "whiskey jug", "water jug"] },
+      { cz: "igelitová taška", kw: ["plastic bag"] },
+      { cz: "pečivo (např. preclík nebo bagel)", kw: ["pretzel", "bagel", "beigel", "french loaf", "dough"] },
+      { cz: "krabice nebo balení", kw: ["carton", "packet", "crate"] },
+      { cz: "hrnek", kw: ["coffee mug", "cup"] }
+    ],
+    doma: [
+      { cz: "hrnek", kw: ["coffee mug", "cup", "teapot"] },
+      { cz: "židle", kw: ["folding chair", "rocking chair", "barber chair", "throne"] },
+      { cz: "gauč", kw: ["studio couch", "day bed", "couch"] },
+      { cz: "stolní lampa", kw: ["table lamp", "lampshade", "lamp shade"] },
+      { cz: "hodiny", kw: ["analog clock", "digital clock", "wall clock"] },
+      { cz: "televize nebo monitor", kw: ["television", "television system", "monitor", "screen", "crt screen", "desktop computer"] },
+      { cz: "notebook", kw: ["laptop", "laptop computer", "notebook", "notebook computer"] },
+      { cz: "klávesnice", kw: ["computer keyboard", "keypad", "typewriter keyboard"] },
+      { cz: "počítačová myš", kw: ["mouse", "computer mouse"] },
+      { cz: "dálkový ovladač", kw: ["remote control", "remote"] },
+      { cz: "květináč", kw: ["pot", "flowerpot"] },
+      { cz: "váza", kw: ["vase"] },
+      { cz: "polštář", kw: ["pillow"] },
+      { cz: "lednice", kw: ["refrigerator", "icebox"] },
+      { cz: "mikrovlnka", kw: ["microwave", "microwave oven"] },
+      { cz: "toustovač", kw: ["toaster"] },
+      { cz: "pánev", kw: ["frying pan", "frypan", "skillet"] },
+      { cz: "knihovna", kw: ["bookcase", "bookshop", "bookstore", "bookstall"] },
+      { cz: "deštník", kw: ["umbrella"] },
+      { cz: "batoh", kw: ["backpack", "back pack", "knapsack", "packsack", "rucksack", "haversack"] },
+      { cz: "umyvadlo", kw: ["washbasin", "handbasin", "washbowl", "lavabo", "wash-hand basin"] },
+      { cz: "toaletní papír", kw: ["toilet tissue", "toilet paper", "bathroom tissue"] }
+    ]
+  };
+  TASKS.obecne = []
+    .concat(TASKS.doma.slice(0, 10))
+    .concat(TASKS.ulice.slice(0, 8))
+    .concat(TASKS.obchod.slice(0, 6));
 
-  async function callClaude(content, maxTokens) {
-    const key = getKey();
-    if (!key) throw new Error("Chybí API klíč.");
-    const res = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-key": key,
-        "anthropic-version": "2023-06-01",
-        "anthropic-dangerous-direct-browser-access": "true"
-      },
-      body: JSON.stringify({
-        model: MODEL,
-        max_tokens: maxTokens || 300,
-        messages: [{ role: "user", content: content }]
-      })
-    });
-    if (!res.ok) {
-      let detail = "";
-      try { detail = (await res.json()).error.message; } catch (_) {}
-      throw new Error("Chyba API (" + res.status + ") " + detail);
-    }
-    const data = await res.json();
-    return (data.content || []).map(c => c.text || "").join("");
+  const recentTasks = [];
+  const photoHashes = [];
+
+  function categoryOf(loc) {
+    const t = norm(loc);
+    if (/les|lese|park|priroda|louk|pole|hory|hora|kopec|rybnik|reka|potok|zahrad|cesta/.test(t)) return "les";
+    if (/obchod|market|supermarket|samoobsl|nakup|pekarn|lekarn|trafik|tesco|albert|lidl|billa|kaufland|penny|potravin|obchodak/.test(t)) return "obchod";
+    if (/dom[au]|doma|byt|pokoj|kuchyn|koupeln|loznic|obyvak|kancel|skol|prace|hotel|ubytov|chata|chalupa/.test(t)) return "doma";
+    if (/ulic|venku|mest|chodnik|zastavk|nadrazi|namesti|silnic|parkovis|krizovat|vesnic|sidlist/.test(t)) return "ulice";
+    return "obecne";
   }
 
-  function parseJson(text) {
-    const m = text.match(/\{[\s\S]*\}/);
-    if (!m) throw new Error("Neplatná odpověď.");
-    return JSON.parse(m[0]);
+  function chooseTask(loc) {
+    const list = TASKS[categoryOf(loc)];
+    let pool = list.filter(t => !recentTasks.includes(t.cz));
+    if (!pool.length) { recentTasks.length = 0; pool = list; }
+    const t = pool[Math.floor(Math.random() * pool.length)];
+    recentTasks.push(t.cz);
+    if (recentTasks.length > 6) recentTasks.shift();
+    return t;
+  }
+
+  // Načtení modelu (TensorFlow.js + MobileNet) – běží přímo v prohlížeči
+  let modelPromise = null;
+  function loadScript(src) {
+    return new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = src;
+      s.onload = resolve;
+      s.onerror = () => reject(new Error("Nepodařilo se načíst " + src));
+      document.head.appendChild(s);
+    });
+  }
+  function loadModel() {
+    if (!modelPromise) {
+      modelPromise = (async () => {
+        await loadScript("https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js");
+        await loadScript("https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js");
+        return await mobilenet.load({ version: 2, alpha: 1.0 });
+      })();
+      modelPromise.catch(() => { modelPromise = null; });
+    }
+    return modelPromise;
   }
 
   function setQMsg(text, cls) {
@@ -457,14 +546,14 @@
     if (questActive) return;
     questActive = true;
     questLoc = "";
-    questTask = "";
+    questTask = null;
     questEl.style.display = "flex";
     updateWake();
+    loadModel().catch(() => {});
     renderLocStep();
   }
 
   function renderLocStep() {
-    const needKey = !getKey();
     qbox.innerHTML =
       '<h2>📍 Úkol!</h2>' +
       '<div>Napiš, kde právě jsi.</div>' +
@@ -475,10 +564,6 @@
         '<button type="button" data-loc="obchod">obchod</button>' +
         '<button type="button" data-loc="doma">doma</button>' +
       '</div>' +
-      (needKey
-        ? '<input type="password" id="qKey" placeholder="Anthropic API klíč (uloží se jen v tomto zařízení)" autocomplete="off">' +
-          '<div class="qsmall">Klíč je potřeba ke zjištění úkolu a kontrole fotek.</div>'
-        : '') +
       '<div id="qMsg"></div>' +
       '<button type="button" id="qGo">Potvrdit místo</button>';
 
@@ -489,33 +574,12 @@
     document.getElementById("qLoc").addEventListener("keydown", e => { if (e.key === "Enter") submitLoc(); });
   }
 
-  async function submitLoc() {
+  function submitLoc() {
     const loc = document.getElementById("qLoc").value.trim();
-    const keyEl = document.getElementById("qKey");
-    if (keyEl && keyEl.value.trim()) setKey(keyEl.value.trim());
     if (!loc) { setQMsg("Napiš, kde jsi.", "err"); return; }
-    if (!getKey()) { setQMsg("Vlož API klíč.", "err"); return; }
     questLoc = loc;
-
-    const btn = document.getElementById("qGo");
-    btn.disabled = true;
-    setQMsg("Vymýšlím úkol…");
-    try {
-      const txt = await callClaude(
-        "Uživatel se nachází na tomto místě: \"" + loc + "\". " +
-        "Vymysli jednu konkrétní, běžnou a snadno vyfotitelnou věc, kterou by tam mohl najít " +
-        "(předmět, rostlina, značka, kus nábytku apod. – nikdy ne člověk). " +
-        "Pokaždé zvol něco jiného. Odpověz pouze JSON ve tvaru {\"task\":\"stručný popis věci česky\"}.",
-        200
-      );
-      const obj = parseJson(txt);
-      if (!obj.task) throw new Error("Prázdný úkol.");
-      questTask = String(obj.task);
-      renderTaskStep();
-    } catch (e) {
-      btn.disabled = false;
-      setQMsg("Nepodařilo se získat úkol: " + e.message, "err");
-    }
+    questTask = chooseTask(loc);
+    renderTaskStep();
   }
 
   function renderTaskStep() {
@@ -530,7 +594,7 @@
       '</div>' +
       '<input type="file" id="fFound" accept="image/*" capture="environment" style="display:none">' +
       '<input type="file" id="fMissing" accept="image/*" capture="environment" style="display:none">';
-    document.getElementById("qTask").textContent = questTask;
+    document.getElementById("qTask").textContent = questTask.cz;
     document.getElementById("qLocShow").textContent = questLoc;
 
     const fFound = document.getElementById("fFound");
@@ -541,12 +605,12 @@
     fMissing.onchange = () => { if (fMissing.files[0]) handlePhoto(fMissing.files[0], true); fMissing.value = ""; };
   }
 
-  function fileToBase64(file) {
+  function fileToCanvas(file) {
     return new Promise((resolve, reject) => {
       const url = URL.createObjectURL(file);
       const img = new Image();
       img.onload = () => {
-        const MAX = 1280;
+        const MAX = 640;
         let w = img.naturalWidth, h = img.naturalHeight;
         const s = Math.min(1, MAX / Math.max(w, h));
         w = Math.round(w * s); h = Math.round(h * s);
@@ -554,10 +618,41 @@
         c.width = w; c.height = h;
         c.getContext("2d").drawImage(img, 0, 0, w, h);
         URL.revokeObjectURL(url);
-        resolve(c.toDataURL("image/jpeg", 0.8).split(",")[1]);
+        resolve(c);
       };
       img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Fotku se nepodařilo načíst.")); };
       img.src = url;
+    });
+  }
+
+  // Jednoduchý otisk fotky (8x8 šedá) – pro zjištění stejné/podobné fotky a tmavých fotek
+  function photoStats(canvas) {
+    const c = document.createElement("canvas");
+    c.width = 8; c.height = 8;
+    const ctx = c.getContext("2d");
+    ctx.drawImage(canvas, 0, 0, 8, 8);
+    const d = ctx.getImageData(0, 0, 8, 8).data;
+    const g = [];
+    for (let i = 0; i < d.length; i += 4) g.push(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+    const mean = g.reduce((a, b) => a + b, 0) / g.length;
+    return { mean: mean, hash: g.map(v => v > mean ? 1 : 0) };
+  }
+
+  function hamming(a, b) {
+    let n = 0;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) n++;
+    return n;
+  }
+
+  function isDuplicate(hash) {
+    return photoHashes.some(h => hamming(h, hash) <= 4);
+  }
+
+  function taskMatches(preds, kw) {
+    return preds.some(p => {
+      if (p.probability < 0.04) return false;
+      const names = p.className.toLowerCase().split(",").map(s => s.trim());
+      return names.some(n => kw.includes(n));
     });
   }
 
@@ -569,29 +664,53 @@
     setQBtnsDisabled(true);
     setQMsg("Kontroluji fotku…");
     try {
-      const b64 = await fileToBase64(file);
-      const claim = claimedMissing
-        ? "Uživatel tvrdí, že tuto věc na místě nikde nenašel, a fotí místo jako důkaz, že tam není."
-        : "Uživatel tvrdí, že tuto věc našel a fotka ji ukazuje.";
-      const txt = await callClaude([
-        { type: "image", source: { type: "base64", media_type: "image/jpeg", data: b64 } },
-        { type: "text", text:
-          "Úkol: najít a vyfotit věc: \"" + questTask + "\" (místo: \"" + questLoc + "\"). " + claim + " " +
-          "Posuď fotku: je hledaná věc na ní skutečně vidět? " +
-          "Odpověz pouze JSON ve tvaru {\"present\":true nebo false,\"comment\":\"jedna krátká věta česky\"}." }
-      ], 250);
-      const r = parseJson(txt);
-      const present = r.present === true;
-      const comment = r.comment ? String(r.comment) : "";
+      const canvas = await fileToCanvas(file);
+      const st = photoStats(canvas);
+
+      if (st.mean < 25) {
+        setQMsg("Fotka je příliš tmavá. Zkus to znovu (třeba s rozsvícenou svítilnou).", "err");
+        setQBtnsDisabled(false);
+        return;
+      }
+      if (isDuplicate(st.hash)) {
+        setQMsg("Tuhle (nebo skoro stejnou) fotku už jsi použil. Vyfoť novou.", "err");
+        setQBtnsDisabled(false);
+        return;
+      }
+
+      let model = null;
+      try {
+        setQMsg("Načítám rozpoznávání obrázků… (poprvé to může chvíli trvat)");
+        model = await loadModel();
+        setQMsg("Kontroluji fotku…");
+      } catch (_) { model = null; }
+
+      if (!model) {
+        // Bez internetu se model nenačte – přijmeme jen kontrolu tmavosti a duplicit, ať uživatel nezůstane zamčený
+        photoHashes.push(st.hash);
+        if (photoHashes.length > 20) photoHashes.shift();
+        questDone("Rozpoznávání teď není dostupné, fotka přijata bez kontroly obsahu.");
+        return;
+      }
+
+      const preds = await model.classify(canvas, 10);
+      const present = taskMatches(preds, questTask.kw);
 
       if (!claimedMissing) {
-        if (present) { questDone("Splněno! " + comment); return; }
-        setQMsg("Na fotce to nevidím. " + comment + " Zkus to najít a vyfotit znovu.", "err");
+        if (present) {
+          photoHashes.push(st.hash);
+          if (photoHashes.length > 20) photoHashes.shift();
+          questDone("Splněno! Hledaná věc je na fotce.");
+          return;
+        }
+        setQMsg("Na fotce to nevidím. Zkus to najít a vyfotit znovu, blíž a zřetelně.", "err");
       } else {
         if (present) {
-          setQMsg("Je to tam! " + comment + " Musíš to najít.", "err");
+          setQMsg("Podle fotky tam ta věc je! Musíš ji najít.", "err");
         } else {
-          questDone("Dobře, tady to opravdu není. " + comment);
+          photoHashes.push(st.hash);
+          if (photoHashes.length > 20) photoHashes.shift();
+          questDone("Dobře, tady to opravdu není.");
           return;
         }
       }
