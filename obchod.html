@@ -15,14 +15,15 @@
   body{margin:0;font-family:Arial,sans-serif;background:var(--bg);color:var(--fg)}
   header{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;background:var(--blue);color:#fff;position:sticky;top:env(safe-area-inset-top,0px);z-index:5}
   header h1{margin:0;font-size:20px;cursor:pointer}
-  #cartBtn{background:#fff;color:var(--blue);border:0;border-radius:20px;padding:8px 14px;font-weight:bold;font-size:16px}
+  #cartBtn{background:#fff;color:var(--blue);border:0;border-radius:20px;padding:8px 14px;font-weight:bold;font-size:16px;cursor:pointer}
   main{max-width:600px;margin:0 auto;padding:16px}
   .view{display:none}.view.active{display:block}
+  button{cursor:pointer;touch-action:manipulation}
   button.big{display:block;width:100%;padding:18px;margin:12px 0;font-size:18px;border:0;border-radius:12px;background:var(--blue);color:#fff}
   button.green{background:var(--green)}
   button.gray{background:var(--gray)}
   button.red{background:var(--red)}
-  button:disabled{opacity:.5}
+  button:disabled{opacity:.5;cursor:not-allowed}
   input[type=text],input[type=password],input[type=number]{width:100%;padding:14px;margin:6px 0;font-size:17px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--fg)}
   label{font-weight:bold;font-size:14px}
   .card{background:var(--card);border-radius:12px;padding:12px;margin:10px 0;box-shadow:0 1px 4px rgba(0,0,0,.12)}
@@ -44,15 +45,15 @@
 <body>
 <header>
   <h1 id="logo">🛒 Obchod</h1>
-  <button id="cartBtn">Košík (<span id="cnt">0</span>)</button>
+  <button type="button" id="cartBtn">Košík (<span id="cnt">0</span>)</button>
 </header>
 <main>
   <div id="status" class="msg info" style="display:none"></div>
 
   <section id="home" class="view active">
-    <button class="big" data-go="create1">➕ Udělat nový kód</button>
-    <button class="big green" data-go="enter">🔑 Zadat kód, který už znám</button>
-    <button class="big gray" data-go="del">🗑 Smazat svůj kód</button>
+    <button type="button" class="big" data-go="create1">➕ Udělat nový kód</button>
+    <button type="button" class="big green" data-go="enter">🔑 Zadat kód, který už znám</button>
+    <button type="button" class="big gray" data-go="del">🗑 Smazat svůj kód</button>
   </section>
 
   <section id="create1" class="view">
@@ -60,8 +61,8 @@
     <label>Vymysli si kód</label>
     <input type="text" id="newCode" placeholder="např. samik123" autocapitalize="off" autocomplete="off">
     <div id="createErr"></div>
-    <button class="big" id="startCreateBtn">Pokračovat</button>
-    <button class="big gray" data-go="home">Zpět</button>
+    <button type="button" class="big" id="startCreateBtn">Pokračovat</button>
+    <button type="button" class="big gray" data-go="home">Zpět</button>
   </section>
 
   <section id="create2" class="view">
@@ -75,12 +76,12 @@
       <label>Cena (povinné)</label>
       <input type="number" id="itemPrice" min="0" step="any" inputmode="decimal">
       <div id="itemErr"></div>
-      <button class="big" id="addPendingBtn">➕ Přidat tuhle věc a přidat další</button>
+      <button type="button" class="big" id="addPendingBtn">➕ Přidat tuhle věc a přidat další</button>
     </div>
     <h3>Přidané věci (<span id="pcnt">0</span>)</h3>
     <div id="pendingList"></div>
-    <button class="big green" id="confirmBtn">✅ Potvrdit a hotovo</button>
-    <button class="big gray" data-go="home">Zrušit</button>
+    <button type="button" class="big green" id="confirmBtn">✅ Potvrdit a hotovo</button>
+    <button type="button" class="big gray" data-go="home">Zrušit</button>
   </section>
 
   <section id="create3" class="view">
@@ -92,8 +93,8 @@
       <label>Heslo ještě jednou</label>
       <input type="password" id="newPass2" autocomplete="new-password">
       <div id="passErr"></div>
-      <button class="big green" id="finishCreateBtn">✅ Hotovo</button>
-      <button class="big gray" id="backToItemsBtn">Zpět k věcem</button>
+      <button type="button" class="big green" id="finishCreateBtn">✅ Hotovo</button>
+      <button type="button" class="big gray" id="backToItemsBtn">Zpět k věcem</button>
     </div>
   </section>
 
@@ -101,8 +102,8 @@
     <h2>Zadej kód</h2>
     <input type="text" id="enterCode" placeholder="kód" autocapitalize="off" autocomplete="off">
     <div id="enterErr"></div>
-    <button class="big green" id="openShopBtn">Otevřít obchod</button>
-    <button class="big gray" data-go="home">Zpět</button>
+    <button type="button" class="big green" id="openShopBtn">Otevřít obchod</button>
+    <button type="button" class="big gray" data-go="home">Zpět</button>
   </section>
 
   <section id="del" class="view">
@@ -115,23 +116,23 @@
       <div id="delErr"></div>
       <div id="delConfirm" style="display:none">
         <p><b>Opravdu smazat celý kód i se všemi věcmi?</b> Už to nepůjde vrátit.</p>
-        <button class="big red" id="doDeleteBtn">Ano, smazat</button>
+        <button type="button" class="big red" id="doDeleteBtn">Ano, smazat</button>
       </div>
-      <button class="big red" id="askDeleteBtn">Smazat</button>
+      <button type="button" class="big red" id="askDeleteBtn">Smazat</button>
     </div>
-    <button class="big gray" data-go="home">Zpět</button>
+    <button type="button" class="big gray" data-go="home">Zpět</button>
   </section>
 
   <section id="shop" class="view">
     <h2>Obchod <span id="shopCode"></span></h2>
     <div id="shopList"></div>
-    <button class="big gray" data-go="home">Zpět na začátek</button>
+    <button type="button" class="big gray" data-go="home">Zpět na začátek</button>
   </section>
 
   <section id="detail" class="view">
     <div class="card detail" id="detailBox"></div>
-    <button class="big green" id="addCartBtn">🛒 Dát do košíku</button>
-    <button class="big gray" data-go="shop">Zpět do obchodu</button>
+    <button type="button" class="big green" id="addCartBtn">🛒 Dát do košíku</button>
+    <button type="button" class="big gray" data-go="shop">Zpět do obchodu</button>
   </section>
 
   <section id="cart" class="view">
@@ -139,14 +140,14 @@
     <div id="cartList"></div>
     <div class="total">Dohromady: <span id="total">0</span> peněz</div>
     <div id="payBox">
-      <button class="big green" id="payBtn">💰 Koupit</button>
+      <button type="button" class="big green" id="payBtn">💰 Koupit</button>
     </div>
-    <button class="big gray" data-go="shop">Pokračovat v nákupu</button>
+    <button type="button" class="big gray" data-go="shop">Pokračovat v nákupu</button>
   </section>
 
   <section id="finish" class="view">
     <div class="msg done">✅ Hotovo!<br><br>Dej <b id="payAmount"></b> peněz Samíkovi.</div>
-    <button class="big" data-go="home">Zpátky na začátek</button>
+    <button type="button" class="big" data-go="home">Zpátky na začátek</button>
   </section>
 </main>
 
@@ -199,15 +200,63 @@ function hashPass(id, pass){
     return Promise.resolve("x"+h.toString(16));
   }
 }
+
+/* Lokální záložní úložiště pro případ běhu mimo prostředí s claude.use("db") */
+function createLocalDb(){
+  var prefix = "obchod_db_";
+  return {
+    doc: function(path){
+      return {
+        get: function(){
+          var raw = localStorage.getItem(prefix + path);
+          return Promise.resolve({
+            exists: raw !== null,
+            data: function(){ return raw ? JSON.parse(raw) : undefined; }
+          });
+        },
+        set: function(val){
+          localStorage.setItem(prefix + path, JSON.stringify(val));
+          return Promise.resolve();
+        },
+        delete: function(){
+          localStorage.removeItem(prefix + path);
+          return Promise.resolve();
+        }
+      };
+    },
+    collection: function(path){
+      return {
+        get: function(){
+          var docs = [];
+          var fullPrefix = prefix + path + "/";
+          for(var i = 0; i < localStorage.length; i++){
+            var k = localStorage.key(i);
+            if(k && k.indexOf(fullPrefix) === 0){
+              var val = JSON.parse(localStorage.getItem(k));
+              docs.push({ data: (function(v){ return function(){ return v; }; })(val) });
+            }
+          }
+          return Promise.resolve({ docs: docs });
+        }
+      };
+    }
+  };
+}
+
 function needDb(){
-  if(!db){ status("Úložiště není dostupné. Otevři stránku přes přihlášený účet."); return false; }
+  if(!db){ status("Úložiště není dostupné."); return false; }
   return true;
 }
 
-claude.use("db").then(function(d){
-  db = d;
-  if(!db) status("Úložiště není dostupné. Otevři stránku přes přihlášený účet.");
-}).catch(function(){ status("Úložiště se nepodařilo načíst."); });
+if(typeof claude !== "undefined" && claude && typeof claude.use === "function"){
+  claude.use("db").then(function(d){
+    db = d || createLocalDb();
+  }).catch(function(){
+    db = createLocalDb();
+  });
+} else {
+  db = createLocalDb();
+}
 
 function resize(file, cb){
   var r = new FileReader();
@@ -281,7 +330,7 @@ function itemHtml(it, extra){
 function renderPending(){
   $("pcnt").textContent = pending.length;
   $("pendingList").innerHTML = pending.map(function(it,i){
-    return '<div class="card row">'+itemHtml(it,'<button class="small" data-rp="'+i+'">✕</button>')+'</div>';
+    return '<div class="card row">'+itemHtml(it,'<button type="button" class="small" data-rp="'+i+'">✕</button>')+'</div>';
   }).join("");
 }
 function confirmCreate(){
@@ -310,7 +359,7 @@ function finishCreate(){
     pending = [];
     $("newCode").value = "";
     $("newPass").value = ""; $("newPass2").value = "";
-    status("Hotovo! Kód „"+shop.code+"“ je vytvořený a funguje na všech zařízeních.");
+    status("Hotovo! Kód „"+shop.code+"“ je vytvořený.");
     show("home");
   }).catch(function(){
     $("finishCreateBtn").disabled = false;
@@ -423,7 +472,7 @@ function renderCart(){
   } else {
     $("payBox").style.display = "block";
     box.innerHTML = cart.map(function(it,i){
-      return '<div class="card row">'+itemHtml(it,'<button class="small" data-rc="'+i+'">✕</button>')+'</div>';
+      return '<div class="card row">'+itemHtml(it,'<button type="button" class="small" data-rc="'+i+'">✕</button>')+'</div>';
     }).join("");
   }
   $("total").textContent = sum();
@@ -437,18 +486,21 @@ function pay(){
 
 /* ---- Události ---- */
 document.addEventListener("click", function(e){
-  var t = e.target.closest("[data-go]");
+  var el = e.target && e.target.nodeType === 3 ? e.target.parentElement : e.target;
+  if(!el || !el.closest) return;
+
+  var t = el.closest("[data-go]");
   if(t){
     var go = t.getAttribute("data-go");
     if(go==="home") status("");
     if(go==="del"){ err("delErr",""); $("delConfirm").style.display = "none"; $("askDeleteBtn").style.display = "block"; }
     show(go); return;
   }
-  t = e.target.closest("[data-rp]");
+  t = el.closest("[data-rp]");
   if(t){ pending.splice(+t.getAttribute("data-rp"),1); renderPending(); return; }
-  t = e.target.closest("[data-rc]");
+  t = el.closest("[data-rc]");
   if(t){ cart.splice(+t.getAttribute("data-rc"),1); updateCnt(); renderCart(); return; }
-  t = e.target.closest("[data-od]");
+  t = el.closest("[data-od]");
   if(t){ openDetail(+t.getAttribute("data-od")); return; }
 });
 $("logo").addEventListener("click", function(){ show("home"); });
@@ -466,5 +518,4 @@ $("askDeleteBtn").addEventListener("click", askDelete);
 $("doDeleteBtn").addEventListener("click", doDelete);
 </script>
 </body>
-
 </html>
