@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Obchod</title>
+<!-- Poznámka: data se ukládají do prohlížeče (localStorage) na tomto zařízení. -->
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Arial,sans-serif;background:#f3f6fb;color:#222}
+  header{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;background:#2b6cb0;color:#fff;position:sticky;top:0;z-index:5}
+  header h1{margin:0;font-size:20px;cursor:pointer}
+  #cartBtn{background:#fff;color:#2b6cb0;border:0;border-radius:20px;padding:8px 14px;font-weight:bold;font-size:16px}
+  main{max-width:600px;margin:0 auto;padding:16px}
+  .view{display:none}.view.active{display:block}
+  button.big{display:block;width:100%;padding:18px;margin:12px 0;font-size:18px;border:0;border-radius:12px;background:#2b6cb0;color:#fff}
+  button.green{background:#2f9e44}
+  button.gray{background:#718096}
+  button.red{background:#c53030}
+  input[type=text],input[type=number]{width:100%;padding:14px;margin:6px 0;font-size:17px;border:1px solid #ccc;border-radius:10px}
+  label{font-weight:bold;font-size:14px}
+  .card{background:#fff;border-radius:12px;padding:12px;margin:10px 0;box-shadow:0 1px 4px rgba(0,0,0,.12)}
+  .item{display:flex;gap:12px;align-items:center;cursor:pointer}
+  .item img,.thumb{width:80px;height:80px;object-fit:cover;border-radius:8px;background:#e2e8f0}
+  .price{font-weight:bold;color:#2f9e44;font-size:18px}
+  .detail img{width:100%;max-height:340px;object-fit:contain;border-radius:10px;background:#e2e8f0}
+  .msg{padding:12px;border-radius:10px;margin:10px 0}
+  .err{background:#fed7d7;color:#9b2c2c}
+  .done{background:#c6f6d5;color:#22543d;text-align:center;font-size:22px;padding:24px}
+  .total{font-size:22px;font-weight:bold;text-align:right;margin:14px 0}
+  .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .small{padding:8px 12px;font-size:14px;width:auto;margin:0;border-radius:8px;border:0;color:#fff;background:#c53030}
+  .preview{width:100%;max-height:220px;object-fit:contain;margin:8px 0;border-radius:10px}
+</style>
+</head>
+<body>
+<header>
+  <h1 onclick="show('home')">🛒 Obchod</h1>
+  <button id="cartBtn" onclick="openCart()">Košík (<span id="cnt">0</span>)</button>
+</header>
+<main>
+
+  <!-- DOMŮ -->
+  <section id="home" class="view active">
+    <button class="big" onclick="show('create1')">➕ Udělat nový kód</button>
+    <button class="big green" onclick="show('enter')">🔑 Zadat kód, který už znám</button>
+  </section>
+
+  <!-- NOVÝ KÓD -->
+  <section id="create1" class="view">
+    <h2>Nový kód</h2>
+    <label>Vymysli si kód</label>
+    <input type="text" id="newCode" placeholder="např. samik123">
+    <div id="createErr"></div>
+    <button class="big" onclick="startCreate()">Pokračovat</button>
+    <button class="big gray" onclick="show('home')">Zpět</button>
+  </section>
+
+  <!-- PŘIDÁVÁNÍ VĚCÍ -->
+  <section id="create2" class="view">
+    <h2>Přidat věc do kódu <span id="curCode"></span></h2>
+    <div class="card">
+      <label>Fotka</label>
+      <input type="file" id="photo" accept="image/*" capture="environment" onchange="prevPhoto(this)">
+      <img id="prev" class="preview" style="display:none">
+      <label>Název (nepovinné)</label>
+      <input type="text" id="itemName">
+      <label>Cena (povinné)</label>
+      <input type="number" id="itemPrice" min="0" step="any" inputmode="decimal">
+      <div id="itemErr"></div>
+      <button class="big" onclick="addPending()">➕ Přidat tuhle věc a přidat další</button>
+    </div>
+    <h3>Přidané věci (<span id="pcnt">0</span>)</h3>
+    <div id="pendingList"></div>
+    <button class="big green" onclick="confirmCreate()">✅ Potvrdit a hotovo</button>
+    <button class="big gray" onclick="show('home')">Zrušit</button>
+  </section>
+
+  <!-- ZADAT KÓD -->
+  <section id="enter" class="view">
+    <h2>Zadej kód</h2>
+    <input type="text" id="enterCode" placeholder="kód">
+    <div id="enterErr"></div>
+    <button class="big green" onclick="openShop()">Otevřít obchod</button>
+    <button class="big gray" onclick="show('home')">Zpět</button>
+  </section>
+
+  <!-- OBCHOD -->
+  <section id="shop" class="view">
+    <h2>Obchod <span id="shopCode"></span></h2>
+    <div id="shopList"></div>
+    <button class="big gray" onclick="show('home')">Zpět na začátek</button>
+  </section>
+
+  <!-- DETAIL -->
+  <section id="detail" class="view">
+    <div class="card detail" id="detailBox"></div>
+    <button class="big green" onclick="addToCart()">🛒 Dát do košíku</button>
+    <button class="big gray" onclick="show('shop')">Zpět do obchodu</button>
+  </section>
+
+  <!-- KOŠÍK -->
+  <section id="cart" class="view">
+    <h2>Můj košík</h2>
+    <div id="cartList"></div>
+    <div class="total">Dohromady: <span id="total">0</span> peněz</div>
+    <div id="payBox">
+      <div class="card">
+        <label>1) Vyfoť své peníze</label>
+        <input type="file" id="moneyPhoto" accept="image/*" capture="environment" onchange="prevMoney(this)">
+        <img id="moneyPrev" class="preview" style="display:none">
+        <label>2) Kolik peněz je na fotce dohromady?</label>
+        <input type="number" id="moneyAmount" min="0" step="any" inputmode="decimal">
+        <div id="payErr"></div>
+        <button class="big green" onclick="pay()">💰 Koupit</button>
+      </div>
+    </div>
+    <button class="big gray" onclick="show('shop')">Pokračovat v nákupu</button>
+  </section>
+
+  <!-- HOTOVO -->
+  <section id="finish" class="view">
+    <div class="msg done">✅ Hotovo!<br><br>Dej <b id="payAmount"></b> peněz Samíkovi.</div>
+    <button class="big" onclick="show('home')">Zpátky na začátek</button>
+  </section>
+
+</main>
+
+<script>
+var cart = [];
+var currentShop = null;
+var currentItem = null;
+var pending = [];
+var newCodeVal = "";
+var photoData = "";
+
+function loadShops(){
+  try{ return JSON.parse(localStorage.getItem("shops")||"{}"); }catch(e){ return {}; }
+}
+function saveShops(s){
+  try{ localStorage.setItem("shops", JSON.stringify(s)); return true; }
+  catch(e){ return false; }
+}
+function show(id){
+  document.querySelectorAll(".view").forEach(function(v){v.classList.remove("active")});
+  document.getElementById(id).classList.add("active");
+  window.scrollTo(0,0);
+}
+function err(id,t){
+  document.getElementById(id).innerHTML = t ? '<div class="msg err">'+t+'</div>' : "";
+}
+function esc(s){
+  return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]});
+}
+
+/* zmenšení fotky, aby se vešla do úložiště */
+function resize(file, cb){
+  var r = new FileReader();
+  r.onload = function(){
+    var img = new Image();
+    img.onload = function(){
+      var max = 600, w = img.width, h = img.height;
+      if(w > h && w > max){ h = h*max/w; w = max; }
+      else if(h >= w && h > max){ w = w*max/h; h = max; }
+      var c = document.createElement("canvas");
+      c.width = w; c.height = h;
+      c.getContext("2d").drawImage(img,0,0,w,h);
+      cb(c.toDataURL("image/jpeg",0.7));
+    };
+    img.src = r.result;
+  };
+  r.readAsDataURL(file);
+}
+
+/* ---- Vytvoření kódu ---- */
+function startCreate(){
+  var c = document.getElementById("newCode").value.trim();
+  if(!c){ err("createErr","Zadej kód."); return; }
+  if(loadShops()[c]){ err("createErr","Tenhle kód už existuje, vymysli jiný."); return; }
+  err("createErr","");
+  newCodeVal = c; pending = [];
+  document.getElementById("curCode").textContent = "„"+c+"“";
+  resetItemForm(); renderPending();
+  show("create2");
+}
+function resetItemForm(){
+  document.getElementById("photo").value = "";
+  document.getElementById("prev").style.display = "none";
+  document.getElementById("itemName").value = "";
+  document.getElementById("itemPrice").value = "";
+  photoData = "";
+  err("itemErr","");
+}
+function prevPhoto(inp){
+  if(!inp.files[0]) return;
+  resize(inp.files[0], function(d){
+    photoData = d;
+    var p = document.getElementById("prev");
+    p.src = d; p.style.display = "block";
+  });
+}
+function addPending(){
+  var price = parseFloat(document.getElementById("itemPrice").value);
+  if(isNaN(price) || price < 0){ err("itemErr","Cena je povinná."); return false; }
+  pending.push({
+    photo: photoData,
+    name: document.getElementById("itemName").value.trim(),
+    price: price
+  });
+  resetItemForm(); renderPending();
+  return true;
+}
+function renderPending(){
+  document.getElementById("pcnt").textContent = pending.length;
+  document.getElementById("pendingList").innerHTML = pending.map(function(it,i){
+    return '<div class="card row"><div class="item">'+
+      (it.photo?'<img src="'+it.photo+'">':'<div class="thumb"></div>')+
+      '<div><div>'+esc(it.name||"(bez názvu)")+'</div><div class="price">'+it.price+' peněz</div></div></div>'+
+      '<button class="small" onclick="removePending('+i+')">✕</button></div>';
+  }).join("");
+}
+function removePending(i){ pending.splice(i,1); renderPending(); }
+function confirmCreate(){
+  /* pokud je ve formuláři rozdělaná věc s cenou, přidá se také */
+  var hasPrice = document.getElementById("itemPrice").value !== "";
+  if(hasPrice || photoData || document.getElementById("itemName").value.trim()){
+    if(!addPending()) return;
+  }
+  if(pending.length === 0){ err("itemErr","Přidej aspoň jednu věc s cenou."); return; }
+  var s = loadShops();
+  s[newCodeVal] = pending;
+  if(!saveShops(s)){ err("itemErr","Nepodařilo se uložit (moc fotek). Zkus jich dát méně."); delete s[newCodeVal]; return; }
+  pending = [];
+  alert("Hotovo! Kód „"+newCodeVal+"“ je vytvořený.");
+  document.getElementById("newCode").value = "";
+  show("home");
+}
+
+/* ---- Obchod ---- */
+function openShop(){
+  var c = document.getElementById("enterCode").value.trim();
+  var s = loadShops();
+  if(!s[c]){ err("enterErr","Takový kód neexistuje."); return; }
+  err("enterErr","");
+  if(currentShop !== c){ cart = []; updateCnt(); }
+  currentShop = c;
+  document.getElementById("shopCode").textContent = "„"+c+"“";
+  renderShop();
+  show("shop");
+}
+function renderShop(){
+  var items = loadShops()[currentShop] || [];
+  document.getElementById("shopList").innerHTML = items.map(function(it,i){
+    return '<div class="card item" onclick="openDetail('+i+')">'+
+      (it.photo?'<img src="'+it.photo+'">':'<div class="thumb"></div>')+
+      '<div><div>'+esc(it.name||"(bez názvu)")+'</div><div class="price">'+it.price+' peněz</div></div></div>';
+  }).join("");
+}
+function openDetail(i){
+  var it = loadShops()[currentShop][i];
+  currentItem = it;
+  document.getElementById("detailBox").innerHTML =
+    (it.photo?'<img src="'+it.photo+'">':'') +
+    '<h2>'+esc(it.name||"(bez názvu)")+'</h2><div class="price">'+it.price+' peněz</div>';
+  show("detail");
+}
+function addToCart(){
+  cart.push(currentItem);
+  updateCnt();
+  show("shop");
+}
+function updateCnt(){ document.getElementById("cnt").textContent = cart.length; }
+
+/* ---- Košík ---- */
+function sum(){ return cart.reduce(function(a,b){return a+b.price},0); }
+function openCart(){
+  renderCart();
+  show("cart");
+}
+function renderCart(){
+  var box = document.getElementById("cartList");
+  if(cart.length === 0){
+    box.innerHTML = '<div class="card">Košík je prázdný.</div>';
+    document.getElementById("payBox").style.display = "none";
+  } else {
+    document.getElementById("payBox").style.display = "block";
+    box.innerHTML = cart.map(function(it,i){
+      return '<div class="card row"><div class="item">'+
+        (it.photo?'<img src="'+it.photo+'">':'<div class="thumb"></div>')+
+        '<div><div>'+esc(it.name||"(bez názvu)")+'</div><div class="price">'+it.price+' peněz</div></div></div>'+
+        '<button class="small" onclick="removeFromCart('+i+')">✕</button></div>';
+    }).join("");
+  }
+  document.getElementById("total").textContent = Math.round(sum()*100)/100;
+  err("payErr","");
+}
+function removeFromCart(i){ cart.splice(i,1); updateCnt(); renderCart(); }
+function prevMoney(inp){
+  if(!inp.files[0]) return;
+  resize(inp.files[0], function(d){
+    var p = document.getElementById("moneyPrev");
+    p.src = d; p.style.display = "block";
+  });
+}
+function pay(){
+  if(!document.getElementById("moneyPhoto").files[0]){ err("payErr","Nejdřív vyfoť své peníze."); return; }
+  var have = parseFloat(document.getElementById("moneyAmount").value);
+  if(isNaN(have)){ err("payErr","Napiš, kolik peněz je na fotce."); return; }
+  var total = Math.round(sum()*100)/100;
+  if(Math.round(have*100)/100 !== total){
+    err("payErr","Částka nesedí. Nákup stojí "+total+" peněz, ty máš "+have+".");
+    return;
+  }
+  document.getElementById("payAmount").textContent = total;
+  cart = []; updateCnt();
+  document.getElementById("moneyPhoto").value = "";
+  document.getElementById("moneyPrev").style.display = "none";
+  document.getElementById("moneyAmount").value = "";
+  show("finish");
+}
+</script>
+</body>
+</html>
