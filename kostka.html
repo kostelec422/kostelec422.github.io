@@ -39,56 +39,6 @@
             margin-bottom: 15px;
             box-shadow: 0 8px 20px rgba(0,0,0,0.5);
         }
-        .mode-panel {
-            background-color: #262626;
-            border-radius: 14px;
-            padding: 12px;
-            margin-bottom: 14px;
-            border: 1px solid #3a3a3a;
-            text-align: left;
-        }
-        .mode-row {
-            display: flex;
-            gap: 8px;
-            margin-bottom: 10px;
-        }
-        .mode-btn {
-            flex: 1;
-            padding: 10px 8px;
-            border-radius: 10px;
-            border: 1px solid #555;
-            background-color: #1a1a1a;
-            color: #cccccc;
-            font-size: 14px;
-            font-weight: bold;
-            cursor: pointer;
-        }
-        .mode-btn.active {
-            background-color: #00e5ff;
-            color: #000000;
-            border-color: #00e5ff;
-        }
-        .limit-row {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 10px;
-            font-size: 14px;
-            color: #dddddd;
-        }
-        .limit-row input {
-            width: 85px;
-            padding: 7px 10px;
-            border-radius: 8px;
-            border: 1px solid #555;
-            background-color: #141414;
-            color: #ffffff;
-            font-size: 16px;
-            font-weight: bold;
-            text-align: center;
-            user-select: text;
-            -webkit-user-select: text;
-        }
         .status-text {
             font-size: 18px;
             font-weight: bold;
@@ -258,19 +208,8 @@
     <h1>🧊 Rubikův Časovač</h1>
 
     <div class="timer-box">
-        <div id="modePanel" class="mode-panel">
-            <div class="mode-row">
-                <button id="btnDown" type="button" class="mode-btn active" onclick="setDirection('down')">⬇ Dozadu (odpočet)</button>
-                <button id="btnUp" type="button" class="mode-btn" onclick="setDirection('up')">⬆ Dopředu (stopky)</button>
-            </div>
-            <div id="countdownLimitRow" class="limit-row">
-                <label for="countdownInput">Start z času (s):</label>
-                <input id="countdownInput" type="number" min="1" max="3600" value="30" onchange="syncInitialDisplay()">
-            </div>
-        </div>
-
         <div id="statusText" class="status-text">Připraveno k míchání</div>
-        <div id="timeDisplay" class="time-display">30.00 s</div>
+        <div id="timeDisplay" class="time-display">0.00 s</div>
 
         <button id="mainBtn" type="button" class="btn btn-main" onclick="handleMainBtn()">SPUSTIT (5s míchání + 5s prohlížení)</button>
 
@@ -323,11 +262,9 @@
 
     <script>
         let state = 'IDLE'; // IDLE, SCRAMBLE, INSPECT, RUNNING, FINISHED
-        let direction = 'down';
         let countdownInterval = null;
         let timerInterval = null;
         let startTime = 0;
-        let countdownStartMs = 30000;
         let currentElapsed = 0;
         let phaseSecondsLeft = 5;
 
@@ -336,11 +273,6 @@
             times = JSON.parse(localStorage.getItem('rubik_times_ondra')) || [];
         } catch (e) { times = []; }
 
-        const modePanel = document.getElementById('modePanel');
-        const btnDown = document.getElementById('btnDown');
-        const btnUp = document.getElementById('btnUp');
-        const countdownLimitRow = document.getElementById('countdownLimitRow');
-        const countdownInput = document.getElementById('countdownInput');
         const statusText = document.getElementById('statusText');
         const timeDisplay = document.getElementById('timeDisplay');
         const mainBtn = document.getElementById('mainBtn');
@@ -357,7 +289,7 @@
         function onBigStopPress(e) {
             if (e.cancelable) e.preventDefault();
             e.stopPropagation();
-            stopSolving('manual');
+            stopSolving();
         }
         bigStop.addEventListener('pointerdown', onBigStopPress);
         bigStop.addEventListener('touchstart', onBigStopPress, { passive: false });
@@ -369,33 +301,6 @@
         }
         function hideBigStop() {
             bigStop.classList.add('hidden');
-        }
-
-        function getCountdownStartMs() {
-            const sec = parseFloat(countdownInput.value);
-            if (!Number.isFinite(sec) || sec <= 0) {
-                countdownInput.value = 30;
-                return 30000;
-            }
-            return sec * 1000;
-        }
-
-        function setDirection(dir) {
-            if (state !== 'IDLE') return;
-            direction = dir;
-            btnDown.classList.toggle('active', dir === 'down');
-            btnUp.classList.toggle('active', dir === 'up');
-            countdownLimitRow.classList.toggle('hidden', dir !== 'down');
-            syncInitialDisplay();
-        }
-
-        function syncInitialDisplay() {
-            if (state !== 'IDLE') return;
-            if (direction === 'down') {
-                timeDisplay.textContent = formatTime(getCountdownStartMs());
-            } else {
-                timeDisplay.textContent = '0.00 s';
-            }
         }
 
         function clearAllTimers() {
@@ -418,7 +323,6 @@
             state = 'SCRAMBLE';
             phaseSecondsLeft = 5;
 
-            modePanel.classList.add('hidden');
             mainBtn.classList.add('hidden');
             hideBigStop();
 
@@ -458,44 +362,25 @@
 
         function startSolving() {
             state = 'RUNNING';
-            countdownStartMs = getCountdownStartMs();
             currentElapsed = 0;
 
             statusText.textContent = 'Skládáš...';
             timeDisplay.className = 'time-display running';
-            timeDisplay.textContent = direction === 'down'
-                ? formatTime(countdownStartMs)
-                : '0.00 s';
-            bigStopTime.textContent = timeDisplay.textContent;
+            timeDisplay.textContent = '0.00 s';
+            bigStopTime.textContent = '0.00 s';
 
             // Obří tlačítko přes celý displej
             showBigStop();
 
             startTime = performance.now();
             timerInterval = setInterval(() => {
-                const elapsedSinceStart = performance.now() - startTime;
-
-                if (direction === 'down') {
-                    const remaining = countdownStartMs - elapsedSinceStart;
-                    if (remaining <= 0) {
-                        currentElapsed = countdownStartMs;
-                        timeDisplay.textContent = formatTime(0);
-                        bigStopTime.textContent = formatTime(0);
-                        stopSolving('timeout');
-                    } else {
-                        currentElapsed = elapsedSinceStart;
-                        timeDisplay.textContent = formatTime(remaining);
-                        bigStopTime.textContent = formatTime(remaining);
-                    }
-                } else {
-                    currentElapsed = elapsedSinceStart;
-                    timeDisplay.textContent = formatTime(currentElapsed);
-                    bigStopTime.textContent = formatTime(currentElapsed);
-                }
+                currentElapsed = performance.now() - startTime;
+                timeDisplay.textContent = formatTime(currentElapsed);
+                bigStopTime.textContent = formatTime(currentElapsed);
             }, 10);
         }
 
-        function stopSolving(reason) {
+        function stopSolving() {
             if (state !== 'RUNNING') return;
 
             // čas se zastaví okamžitě
@@ -510,20 +395,10 @@
             postRunActions.style.pointerEvents = 'none';
             setTimeout(() => { postRunActions.style.pointerEvents = ''; }, 600);
 
-            if (direction === 'down') {
-                const remaining = Math.max(0, countdownStartMs - elapsedSinceStart);
-                currentElapsed = countdownStartMs - remaining;
-                timeDisplay.textContent = formatTime(remaining);
-            } else {
-                currentElapsed = elapsedSinceStart;
-                timeDisplay.textContent = formatTime(currentElapsed);
-            }
+            currentElapsed = elapsedSinceStart;
+            timeDisplay.textContent = formatTime(currentElapsed);
 
-            if (reason === 'timeout') {
-                statusText.textContent = 'Odpočet skončil! Chceš čas uložit?';
-            } else {
-                statusText.textContent = 'Zastaveno! Chceš čas uložit?';
-            }
+            statusText.textContent = 'Zastaveno! Chceš čas uložit?';
 
             timeDisplay.className = 'time-display';
             mainBtn.classList.add('hidden');
@@ -554,11 +429,10 @@
             hideBigStop();
             postRunActions.classList.add('hidden');
             confirmDeleteBox.classList.add('hidden');
-            modePanel.classList.remove('hidden');
 
             statusText.textContent = 'Připraveno na další pokus';
             timeDisplay.className = 'time-display';
-            syncInitialDisplay();
+            timeDisplay.textContent = '0.00 s';
 
             mainBtn.textContent = 'SPUSTIT (5s míchání + 5s prohlížení)';
             mainBtn.className = 'btn btn-main';
@@ -630,7 +504,6 @@
             }
         }
 
-        syncInitialDisplay();
         updateStats();
     </script>
 </body>
