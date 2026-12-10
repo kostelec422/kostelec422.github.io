@@ -204,11 +204,6 @@ function needDb(){
   return true;
 }
 
-claude.use("db").then(function(d){
-  db = d;
-  if(!db) status("Úložiště není dostupné. Otevři stránku přes přihlášený účet.");
-}).catch(function(){ status("Úložiště se nepodařilo načíst."); });
-
 function resize(file, cb){
   var r = new FileReader();
   r.onload = function(){
@@ -435,7 +430,7 @@ function pay(){
   show("finish");
 }
 
-/* ---- Události ---- */
+/* ---- Události (připojí se vždy jako první) ---- */
 document.addEventListener("click", function(e){
   var t = e.target.closest("[data-go]");
   if(t){
@@ -464,6 +459,20 @@ $("addCartBtn").addEventListener("click", addToCart);
 $("payBtn").addEventListener("click", pay);
 $("askDeleteBtn").addEventListener("click", askDelete);
 $("doDeleteBtn").addEventListener("click", doDelete);
+
+/* ---- Úložiště (až po událostech, s ochranou proti chybě) ---- */
+try{
+  if(window.claude && typeof window.claude.use === "function"){
+    Promise.resolve(window.claude.use("db")).then(function(d){
+      db = d;
+      if(!db) status("Úložiště není dostupné. Otevři stránku přes přihlášený účet.");
+    }).catch(function(){ status("Úložiště se nepodařilo načíst."); });
+  } else {
+    status("Úložiště není dostupné. Otevři stránku přes přihlášený účet.");
+  }
+}catch(e){
+  status("Úložiště se nepodařilo načíst.");
+}
 </script>
 </body>
 </html>
