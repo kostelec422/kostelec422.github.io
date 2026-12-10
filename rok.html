@@ -58,6 +58,10 @@
   #smaz:active { background: #b52b27; }
   #stahni { background: #3b7dd8; font-size: 16px; padding: 12px; }
   #stahni:active { background: #2a5fa8; }
+  #bdny { background: #e0559b; font-size: 15px; padding: 12px 8px; }
+  #bdny:active { background: #b8397c; }
+  #bsvatek { background: #8e5bd6; font-size: 15px; padding: 12px 8px; }
+  #bsvatek:active { background: #6f3fb3; }
   .ulozene {
     margin-top: 24px;
     padding-top: 18px;
@@ -82,6 +86,21 @@
   #vysledek.chyba { font-size: 17px; font-weight: 500; color: #c0392b; }
   #vysledek.info { font-size: 17px; font-weight: 400; color: #999; }
   #zprava { text-align: center; font-size: 14px; color: #3a9d5d; min-height: 20px; margin-top: 8px; }
+  .odpocetTlacitka { margin-top: 14px; }
+  #odpocet {
+    margin-top: 12px;
+    min-height: 24px;
+    text-align: center;
+    font-size: 19px;
+    font-weight: 600;
+    color: #444;
+    line-height: 1.4;
+  }
+  #odpocet .velke { display: block; font-size: 26px; font-weight: 700; margin-top: 2px; }
+  #odpocet .bday { color: #e0559b; }
+  #odpocet .nday { color: #8e5bd6; }
+  #odpocet .male { display: block; font-size: 14px; font-weight: 400; color: #888; margin-top: 2px; }
+  #odpocet.chyba { font-size: 16px; font-weight: 500; color: #c0392b; }
 </style>
 </head>
 <body>
@@ -113,6 +132,12 @@
   <div id="zprava"></div>
 
   <div id="vysledek" class="info">Zadej datum narození a potvrď</div>
+
+  <div class="row odpocetTlacitka">
+    <button id="bdny" type="button">🎂 Do narozenin</button>
+    <button id="bsvatek" type="button">🎉 Do svátku</button>
+  </div>
+  <div id="odpocet"></div>
 
   <div class="ulozene">
     <h2>Uložené děti</h2>
@@ -147,13 +172,209 @@
   var ulozBtn = document.getElementById('uloz');
   var smazBtn = document.getElementById('smaz');
   var stahniBtn = document.getElementById('stahni');
+  var bdnyBtn = document.getElementById('bdny');
+  var bsvatekBtn = document.getElementById('bsvatek');
   var seznamEl = document.getElementById('seznam');
   var out = document.getElementById('vysledek');
+  var odpocetEl = document.getElementById('odpocet');
   var zpravaEl = document.getElementById('zprava');
 
   var deti = [];
   var smazane = [];
 
+  /* ---------- Kalendář jmen (česky), prázdný řetězec = není jméno ---------- */
+  var KALENDAR = [
+    // leden
+    ['', 'Karina', 'Radmila', 'Diana', 'Dalimil', '', 'Vilma', 'Čestmír', 'Vladan', 'Břetislav', 'Bohdana', 'Pravoslav', 'Edita', 'Radovan', 'Alice', 'Ctirad', 'Drahoslav', 'Vladislav', 'Doubravka', 'Ilona', 'Běla', 'Slavomír', 'Zdeněk', 'Milena', 'Miloš', 'Zora', 'Ingrid', 'Otýlie', 'Zdislava', 'Robin', 'Marika'],
+    // únor
+    ['Hynek', 'Nela', 'Blažej', 'Jarmila', 'Dobromila', 'Vanda', 'Veronika', 'Milada', 'Apolena', 'Mojmír', 'Božena', 'Slavěna', 'Věnceslav', 'Valentýn', 'Jiřina', 'Ljuba', 'Miloslava', 'Gizela', 'Patrik', 'Oldřich', 'Lenka', 'Petr', 'Svatopluk', 'Matěj', 'Liliana', 'Dorota', 'Alexandr', 'Lumír', 'Horymír'],
+    // březen
+    ['Bedřich', 'Anežka', 'Kamil', 'Stela', 'Kazimír', 'Miroslav', 'Tomáš', 'Gabriela', 'Františka', 'Viktorie', 'Anděla', 'Řehoř', 'Růžena', 'Rút/Matylda', 'Ida', 'Elena/Herbert', 'Vlastimil', 'Eduard', 'Josef', 'Světlana', 'Radek', 'Leona', 'Ivona', 'Gabriel', 'Marián', 'Emanuel', 'Dita', 'Soňa', 'Taťána', 'Arnošt', 'Kvido'],
+    // duben
+    ['Hugo', 'Erika', 'Richard', 'Ivana', 'Miroslava', 'Vendula', 'Heřman/Hermína', 'Ema', 'Dušan', 'Darja', 'Izabela', 'Julius', 'Aleš', 'Vincenc', 'Anastázie', 'Irena', 'Rudolf', 'Valérie', 'Rostislav', 'Marcela', 'Alexandra', 'Evžénie', 'Vojtěch', 'Jiří', 'Marek', 'Oto', 'Jaroslav', 'Vlastislav', 'Robert', 'Blahoslav'],
+    // květen
+    ['', 'Zikmund', 'Alexej', 'Květoslav', 'Klaudie', 'Radoslav', 'Stanislav', '', 'Ctibor', 'Blažena', 'Svatava', 'Pankrác', 'Servác', 'Bonifác', 'Žofie', 'Přemysl', 'Aneta', 'Nataša', 'Ivo', 'Zbyšek', 'Monika', 'Emil', 'Vladimír', 'Jana', 'Viola', 'Filip', 'Valdemar', 'Vilém', 'Maxmilián', 'Ferdinand', 'Kamila'],
+    // červen
+    ['Laura', 'Jarmil', 'Tamara', 'Dalibor', 'Dobroslav', 'Norbert', 'Iveta/Slavoj', 'Medard', 'Stanislava', 'Gita', 'Bruno', 'Antonie', 'Antonín', 'Roland', 'Vít', 'Zbyněk', 'Adolf', 'Milan', 'Leoš', 'Květa', 'Alois', 'Pavla', 'Zdeňka', 'Jan', 'Ivan', 'Adriana', 'Ladislav', 'Lubomír', 'Petr a Pavel', 'Šárka'],
+    // červenec
+    ['Jaroslava', 'Patricie', 'Radomír', 'Prokop', 'Cyril a Metoděj', '', 'Bohuslava', 'Nora', 'Drahoslava', 'Libuše/Amálie', 'Olga', 'Bořek', 'Markéta', 'Karolína', 'Jindřich', 'Luboš', 'Martina', 'Drahomíra', 'Čeněk', 'Ilja', 'Vítězslav', 'Magdaléna', 'Libor', 'Kristýna', 'Jakub', 'Anna', 'Věroslav', 'Viktor', 'Marta', 'Bořivoj', 'Ignác'],
+    // srpen
+    ['Oskar', 'Gustav', 'Miluše', 'Dominik', 'Kristián', 'Oldřiška', 'Lada', 'Soběslav', 'Roman', 'Vavřinec', 'Zuzana', 'Klára', 'Alena', 'Alan', 'Hana', 'Jáchym', 'Petra', 'Helena', 'Ludvík', 'Bernard', 'Johana', 'Bohuslav', 'Sandra', 'Bartoloměj', 'Radim', 'Luděk', 'Otakar', 'Augustin', 'Evelína', 'Vladěna', 'Pavlína'],
+    // září
+    ['Linda/Samuel', 'Adéla', 'Bronislav', 'Jindřiška', 'Boris', 'Boleslav', 'Regína', 'Mariana', 'Daniela', 'Irma', 'Denisa', 'Marie', 'Lubor', 'Radka', 'Jolana', 'Ludmila', 'Naděžda', 'Kryštof', 'Zita', 'Oleg', 'Matouš', 'Darina', 'Berta', 'Jaromír', 'Zlata', 'Andrea', 'Jonáš', 'Václav', 'Michal', 'Jeroným'],
+    // říjen
+    ['Igor', 'Olívie/Oliver', 'Bohumil', 'František', 'Eliška', 'Hanuš', 'Justýna', 'Věra', 'Štefan/Sára', 'Marina', 'Andrej', 'Marcel', 'Renáta', 'Agáta', 'Tereza', 'Havel', 'Hedvika', 'Lukáš', 'Michaela', 'Vendelín', 'Brigita', 'Sabina', 'Teodor', 'Nina', 'Beáta', 'Erik', 'Šarlota/Zoe', '', 'Silvie', 'Tadeáš', 'Štěpánka'],
+    // listopad
+    ['Felix', '', 'Hubert', 'Karel', 'Miriam', 'Liběna', 'Saskie', 'Bohumír', 'Bohdan', 'Evžen', 'Martin', 'Benedikt', 'Tibor', 'Sáva', 'Leopold', 'Otmar', 'Mahulena', 'Romana', 'Alžběta', 'Nikola', 'Albert', 'Cecílie', 'Klement', 'Emílie', 'Kateřina', 'Artur', 'Xenie', 'René', 'Zina', 'Ondřej'],
+    // prosinec
+    ['Iva', 'Blanka', 'Svatoslav', 'Barbora', 'Jitka', 'Mikuláš', 'Ambrož/Benjamín', 'Květoslava', 'Vratislav', 'Julie', 'Dana', 'Simona', 'Lucie', 'Lýdie', 'Radana/Radan', 'Albína', 'Daniel', 'Miloslav', 'Ester', 'Dagmar', 'Natálie', 'Šimon', 'Vlasta', 'Adam a Eva', '', 'Štěpán', 'Žaneta', 'Bohumila', 'Judita', 'David', 'Silvestr']
+  ];
+
+  /* Zdrobněliny a varianty jmen -> jméno v kalendáři */
+  var ALIASY = {
+    honza: 'jan', honzik: 'jan', honzicek: 'jan', jenda: 'jan', janek: 'jan',
+    kuba: 'jakub', kubik: 'jakub', kubicek: 'jakub',
+    pepa: 'josef', pepik: 'josef', josifek: 'josef',
+    ondra: 'ondrej', ondrik: 'ondrej', ondrejek: 'ondrej',
+    vojta: 'vojtech', vojtik: 'vojtech', vojtisek: 'vojtech',
+    jirka: 'jiri', jirik: 'jiri', jirisek: 'jiri',
+    tomik: 'tomas', tomas: 'tomas', tom: 'tomas',
+    mirek: 'miroslav', standa: 'stanislav', standa: 'stanislav',
+    matyas: 'matej', matesek: 'matej', matous: 'matous',
+    lukas: 'lukas', lukasek: 'lukas',
+    dan: 'daniel', danek: 'daniel', danny: 'daniel',
+    filipek: 'filip', adamek: 'adam', davidek: 'david', dominik: 'dominik',
+    martinek: 'martin', michalek: 'michal', petrik: 'petr', pavlik: 'petr',
+    simonek: 'simon', samuelek: 'samuel', vitek: 'vit', vita: 'vit',
+    katka: 'katerina', katrin: 'katerina', katy: 'katerina', katerinka: 'katerina',
+    anicka: 'anna', anca: 'anna', anka: 'anna', anezka: 'anezka',
+    hanka: 'hana', hanicka: 'hana',
+    terezka: 'tereza', terka: 'tereza', terezka2: 'tereza',
+    verca: 'veronika', verunka: 'veronika', veronicka: 'veronika',
+    maruska: 'marie', majka: 'marie', marusa: 'marie', maria: 'marie',
+    lucka: 'lucie', lucinka: 'lucie',
+    danka: 'dana', danicka: 'dana',
+    klarka: 'klara', klarinka: 'klara',
+    nikolka: 'nikola', nikol: 'nikola', nicol: 'nikola',
+    barca: 'barbora', barunka: 'barbora', bara: 'barbora',
+    zuzka: 'zuzana', zuzanka: 'zuzana',
+    jituska: 'jitka', jituska2: 'jitka',
+    sofie: 'zofie', sofinka: 'zofie', sofia: 'zofie',
+    eliska: 'eliska', elisabeth: 'alzbeta', betka: 'alzbeta', bety: 'alzbeta',
+    kristynka: 'kristyna', kiki: 'kristyna',
+    emma: 'ema', emka: 'ema', emicka: 'ema',
+    amalka: 'amalie', adelka: 'adela', adela: 'adela',
+    natalka: 'natalie', natalka2: 'natalie',
+    eva: 'adam', evicka: 'adam', evca: 'adam',
+    lenka: 'lenka', lenicka: 'lenka', ivanka: 'ivana', ivetka: 'iveta',
+    ludmilka: 'ludmila', monika: 'monika', moni: 'monika',
+    andrejka: 'andrea', andy: 'andrea', andrejka2: 'andrea',
+    michalka: 'michaela', misa: 'michaela', micka: 'michaela',
+    petruska: 'petra', peta: 'petra', pavlinka: 'pavlina',
+    karolinka: 'karolina', karolina: 'karolina', kaja: 'karolina',
+    viktorka: 'viktorie', viky: 'viktorie',
+    sarka: 'sarka', sarkaa: 'sarka', saruska: 'sarka'
+  };
+
+  function norm(s) {
+    var t = String(s).toLowerCase();
+    if (t.normalize) t = t.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    return t.trim();
+  }
+
+  var JMENA = {};
+  (function () {
+    for (var m = 0; m < KALENDAR.length; m++) {
+      for (var d = 0; d < KALENDAR[m].length; d++) {
+        var zaznam = KALENDAR[m][d];
+        if (!zaznam) continue;
+        var casti = zaznam.split(/\s+a\s+|\//);
+        for (var c = 0; c < casti.length; c++) {
+          var jm = casti[c].trim();
+          if (!jm) continue;
+          var k = norm(jm);
+          if (!JMENA[k]) JMENA[k] = [];
+          JMENA[k].push({ jmeno: jm, m: m + 1, d: d + 1 });
+        }
+      }
+    }
+  })();
+
+  function najdiSvatek(zadaneJmeno) {
+    var slova = norm(zadaneJmeno).split(/\s+/);
+    for (var i = 0; i < slova.length; i++) {
+      var s = slova[i];
+      if (!s) continue;
+      if (JMENA[s]) return JMENA[s];
+      if (ALIASY[s] && JMENA[ALIASY[s]]) return JMENA[ALIASY[s]];
+    }
+    return null;
+  }
+
+  /* ---------- Odpočty ---------- */
+  function dnesUTC() {
+    var n = new Date();
+    return Date.UTC(n.getFullYear(), n.getMonth(), n.getDate());
+  }
+
+  function jePrestupny(r) {
+    return (r % 4 === 0 && r % 100 !== 0) || r % 400 === 0;
+  }
+
+  function dalsiVyskyt(mesic, den) {
+    var dnes = dnesUTC();
+    var rok = new Date().getFullYear();
+    for (var i = 0; i < 2; i++) {
+      var y = rok + i;
+      var m = mesic, d = den;
+      if (m === 2 && d === 29 && !jePrestupny(y)) { m = 3; d = 1; }
+      var cil = Date.UTC(y, m - 1, d);
+      if (cil >= dnes) {
+        return { dny: Math.round((cil - dnes) / 86400000), rok: y };
+      }
+    }
+    return null;
+  }
+
+  function dnyText(n) {
+    if (n === 0) return 'Je to dnes! 🎉';
+    if (n === 1) return 'Už zítra! 🎉';
+    if (n >= 2 && n <= 4) return 'Zbývají ' + n + ' dny';
+    return 'Zbývá ' + n + ' dní';
+  }
+
+  function zobrazOdpocet(html, chyba) {
+    odpocetEl.className = chyba ? 'chyba' : '';
+    odpocetEl.innerHTML = html;
+  }
+
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function doNarozenin() {
+    var v = precti();
+    var chyba = platneDatum(v.d, v.m, v.r);
+    if (chyba) { zobrazOdpocet(esc(chyba), true); return; }
+    var x = dalsiVyskyt(v.m, v.d);
+    var kolikate = x.rok - v.r;
+    var kdo = v.jmeno ? esc(v.jmeno) + ': ' : '';
+    zobrazOdpocet(
+      '🎂 ' + kdo + 'do narozenin' +
+      '<span class="velke bday">' + dnyText(x.dny) + '</span>' +
+      '<span class="male">Bude to ' + kolikate + '. narozeniny (' + v.d + '. ' + v.m + '.)</span>',
+      false
+    );
+  }
+
+  function doSvatku() {
+    var v = precti();
+    if (!v.jmeno) {
+      zobrazOdpocet('Napiš prosím jméno dítěte, podle něj najdu svátek.', true);
+      return;
+    }
+    var nalez = najdiSvatek(v.jmeno);
+    if (!nalez) {
+      zobrazOdpocet('Jméno „' + esc(v.jmeno) + '“ jsem v kalendáři nenašel. Zkus jeho celou podobu (např. Jan místo Honzík).', true);
+      return;
+    }
+    var nejblizsi = null, nejDny = 1e9;
+    for (var i = 0; i < nalez.length; i++) {
+      var x = dalsiVyskyt(nalez[i].m, nalez[i].d);
+      if (x && x.dny < nejDny) {
+        nejDny = x.dny;
+        nejblizsi = nalez[i];
+      }
+    }
+    zobrazOdpocet(
+      '🎉 ' + esc(v.jmeno) + ': do svátku' +
+      '<span class="velke nday">' + dnyText(nejDny) + '</span>' +
+      '<span class="male">Svátek má ' + esc(nejblizsi.jmeno) + ' ' + nejblizsi.d + '. ' + nejblizsi.m + '.</span>',
+      false
+    );
+  }
+
+  /* ---------- Původní logika ---------- */
   function seradDeti() {
     deti.sort(function (a, b) {
       return a.jmeno.localeCompare(b.jmeno, 'cs', { sensitivity: 'base' });
@@ -269,6 +490,7 @@
 
   function spocitej() {
     zprava('');
+    zobrazOdpocet('', false);
     var v = precti();
     var chyba = platneDatum(v.d, v.m, v.r);
     if (chyba) {
@@ -361,6 +583,7 @@
         mesicEl.value = deti[i].m;
         rokEl.value = deti[i].r;
         zprava('');
+        zobrazOdpocet('', false);
         zobrazVysledek('Datum je vyplněno, stiskni Potvrdit', 'info');
         return;
       }
@@ -406,6 +629,8 @@
   smazBtn.addEventListener('click', smazDite);
   seznamEl.addEventListener('change', vyberDite);
   stahniBtn.addEventListener('click', stahniSoubor);
+  bdnyBtn.addEventListener('click', doNarozenin);
+  bsvatekBtn.addEventListener('click', doSvatku);
 
   [jmenoEl, denEl, mesicEl, rokEl].forEach(function (el) {
     el.addEventListener('keydown', function (e) {
